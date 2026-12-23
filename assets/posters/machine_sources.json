@@ -1,0 +1,224 @@
+{
+  "retrieved": "2026-12-04",
+  "repository": "https://github.com/yuhonas/free-exercise-db",
+  "commit": "f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5",
+  "licence": "Unlicense / public domain",
+  "genericEquipmentExamples": true,
+  "files": [
+    {
+      "exerciseId": "standing_machine_calf",
+      "sourceExerciseId": "Standing_Calf_Raises",
+      "asset": "assets/posters/standing_machine_calf_0.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Standing_Calf_Raises/0.jpg",
+      "sha256": "44922f411d204bb00dc86015981413e0ca503f0b9ba2346af25f345a91cf4848",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "standing_machine_calf",
+      "sourceExerciseId": "Standing_Calf_Raises",
+      "asset": "assets/posters/standing_machine_calf_1.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Standing_Calf_Raises/1.jpg",
+      "sha256": "f0990fed5d984fdf31c7b6a8420adb59ed6a3f286af6f228d53b68445caa1c51",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "machine_crunch",
+      "sourceExerciseId": "Ab_Crunch_Machine",
+      "asset": "assets/posters/machine_crunch_0.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Ab_Crunch_Machine/0.jpg",
+      "sha256": "5072e495268201939f171a0ea2a038f7bae5f3a75f9972397a99f9c8696c6b84",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "machine_crunch",
+      "sourceExerciseId": "Ab_Crunch_Machine",
+      "asset": "assets/posters/machine_crunch_1.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Ab_Crunch_Machine/1.jpg",
+      "sha256": "fb435de8360740438f7097e29afe5329e2f5b2d3a8b73d14cea259583013fd58",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "rope_pushdown",
+      "sourceExerciseId": "Triceps_Pushdown_-_Rope_Attachment",
+      "asset": "assets/posters/rope_pushdown_0.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Triceps_Pushdown_-_Rope_Attachment/0.jpg",
+      "sha256": "5761442a548a2dba5fbfa1290cab7e9c58f31439b883c94627cf66d309ed2b4b",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "rope_pushdown",
+      "sourceExerciseId": "Triceps_Pushdown_-_Rope_Attachment",
+      "asset": "assets/posters/rope_pushdown_1.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Triceps_Pushdown_-_Rope_Attachment/1.jpg",
+      "sha256": "5f40623d6913781d34216ee9d0625a6808a21c0de8cbe25de0928c84a2699ece",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "overhead_rope_extension",
+      "sourceExerciseId": "Triceps_Overhead_Extension_with_Rope",
+      "asset": "assets/posters/overhead_rope_extension_0.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Triceps_Overhead_Extension_with_Rope/0.jpg",
+      "sha256": "3854dbd93fb1739912d6bcec1a748fb6d704de19d767e7b6ff3abbbe55f5d2bf",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "overhead_rope_extension",
+      "sourceExerciseId": "Triceps_Overhead_Extension_with_Rope",
+      "asset": "assets/posters/overhead_rope_extension_1.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Triceps_Overhead_Extension_with_Rope/1.jpg",
+      "sha256": "d6b07f64965f583d5afbbcf7a5b967bf7abc0ef0597d576ba48c6983ff4ebc64",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "preacher_machine",
+      "sourceExerciseId": "Machine_Preacher_Curls",
+      "asset": "assets/posters/preacher_machine_0.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Machine_Preacher_Curls/0.jpg",
+      "sha256": "120054967ea0c1f06f431fea55288cb512799b1b1a6dd3c387c850253e9a2acd",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "preacher_machine",
+      "sourceExerciseId": "Machine_Preacher_Curls",
+      "asset": "assets/posters/preacher_machine_1.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Machine_Preacher_Curls/1.jpg",
+      "sha256": "3292cf4856ecacab48a1b2c2b00b0c9267a3506e0d6a246f3b8fe6677f0b6216",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "db_shrug",
+      "sourceExerciseId": "Dumbbell_Shrug",
+      "asset": "assets/posters/db_shrug_0.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Dumbbell_Shrug/0.jpg",
+      "sha256": "c3ab8024bdb710e8d4798f03ce15b5eba02e2e670797d61a09dc9b3e2f7c817b",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "db_shrug",
+      "sourceExerciseId": "Dumbbell_Shrug",
+      "asset": "assets/posters/db_shrug_1.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Dumbbell_Shrug/1.jpg",
+      "sha256": "5ca8b29dd52214250c26ebfddab5bf25b5d0af3c0eede92d46e02e32684dc824",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "cable_external_rotation",
+      "sourceExerciseId": "External_Rotation_with_Cable",
+      "asset": "assets/posters/cable_external_rotation_0.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/External_Rotation_with_Cable/0.jpg",
+      "sha256": "257b354403173f5e9acd99b31b252d8be61e70062fbfc10a3835e28638df74cb",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "cable_external_rotation",
+      "sourceExerciseId": "External_Rotation_with_Cable",
+      "asset": "assets/posters/cable_external_rotation_1.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/External_Rotation_with_Cable/1.jpg",
+      "sha256": "94d34acb3c806ad0ff087002b7720c4901e0395d113209177248efc520929f20",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "seated_calf_machine",
+      "sourceExerciseId": "Seated_Calf_Raise",
+      "asset": "assets/posters/seated_calf_machine_0.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Seated_Calf_Raise/0.jpg",
+      "sha256": "6f1e5d06681b9d7050531622e065391fd3adb8d18e41a23fb80c62cf99c88d63",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "seated_calf_machine",
+      "sourceExerciseId": "Seated_Calf_Raise",
+      "asset": "assets/posters/seated_calf_machine_1.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Seated_Calf_Raise/1.jpg",
+      "sha256": "c397665d9d93377db1a579a6c7a3ab4b2b92428706df545fffcc7cb35e7ec738",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "lying_leg_curl",
+      "sourceExerciseId": "Lying_Leg_Curls",
+      "asset": "assets/posters/lying_leg_curl_0.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Lying_Leg_Curls/0.jpg",
+      "sha256": "0875bf50a6615d4dc33df63110d3c6ee55b41606ed79a9fe705e17fcb4626095",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "lying_leg_curl",
+      "sourceExerciseId": "Lying_Leg_Curls",
+      "asset": "assets/posters/lying_leg_curl_1.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Lying_Leg_Curls/1.jpg",
+      "sha256": "4ccf6f4a26dc97dcf8241cc55e08e22579b5a02bdebafe56d74f951ceab2bd06",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "seated_db_shoulder",
+      "sourceExerciseId": "Dumbbell_Shoulder_Press",
+      "asset": "assets/posters/seated_db_shoulder_0.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Dumbbell_Shoulder_Press/0.jpg",
+      "sha256": "e0a775bfa0b32b63c84f19fba2b1a05db535bde849feb3e54a3479a943b3bed6",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "seated_db_shoulder",
+      "sourceExerciseId": "Dumbbell_Shoulder_Press",
+      "asset": "assets/posters/seated_db_shoulder_1.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Dumbbell_Shoulder_Press/1.jpg",
+      "sha256": "940d5aad6b85960e833f88e218de8ce4f806d84cf2764741f1cbff9cce365d84",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "db_curl",
+      "sourceExerciseId": "Dumbbell_Bicep_Curl",
+      "asset": "assets/posters/db_curl_0.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Dumbbell_Bicep_Curl/0.jpg",
+      "sha256": "fad8458c2f70c39e1abb0a9554bba280da5abf9f8dc2d76f7c0be44ffdbfc99b",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "db_curl",
+      "sourceExerciseId": "Dumbbell_Bicep_Curl",
+      "asset": "assets/posters/db_curl_1.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Dumbbell_Bicep_Curl/1.jpg",
+      "sha256": "ec2c3a539aa80ea911a85e00ca9fb74502407e8ef0d8a4526e3b076a5a52b30a",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "hip_abduction",
+      "sourceExerciseId": "Thigh_Abductor",
+      "asset": "assets/posters/hip_abduction_0.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Thigh_Abductor/0.jpg",
+      "sha256": "572cef392f2a10c377153c5fe0acd5e0b4d0e881024ff6a7fdd4a6320dc7ed51",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "hip_abduction",
+      "sourceExerciseId": "Thigh_Abductor",
+      "asset": "assets/posters/hip_abduction_1.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Thigh_Abductor/1.jpg",
+      "sha256": "c438500671ec2dc6fa726086ec4a56903635ee65e37b3449174f18aaed1409c9",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "hip_adduction",
+      "sourceExerciseId": "Thigh_Adductor",
+      "asset": "assets/posters/hip_adduction_0.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Thigh_Adductor/0.jpg",
+      "sha256": "3b363f261901744a6e833a19fcd835db95495d0beda0eb6695e583ea2dfcf3ab",
+      "licence": "Unlicense / public domain"
+    },
+    {
+      "exerciseId": "hip_adduction",
+      "sourceExerciseId": "Thigh_Adductor",
+      "asset": "assets/posters/hip_adduction_1.jpg",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Thigh_Adductor/1.jpg",
+      "sha256": "40be513dd0d6fad0fbd734431e4e83f924b7385b90b53d9ec7eab8809d96df7a",
+      "licence": "Unlicense / public domain"
+    }
+  ],
+  "visualReview": {
+    "reviewed": "2026-12-04",
+    "acceptedPhotos": 26,
+    "rejected": "Two-dumbbell unsupported calf photographs excluded; an original vector guide shows one dumbbell and fixed support.",
+    "externalRotation": "Elbow stays by torso, cable and single handle; both start and finish reviewed.",
+    "equipmentExamples": "Generic, not a claim about the user club or manufacturer."
+  }
+}

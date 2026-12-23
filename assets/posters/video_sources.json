@@ -1,0 +1,163 @@
+{
+  "leg_press": {
+    "id": "p5dCqF7wWUw",
+    "status": "available",
+    "title": "How To Use The Leg Press Machine",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=p5dCqF7wWUw&format=json"
+  },
+  "leg_curl": {
+    "id": "IOufFLwNOTU",
+    "status": "available",
+    "title": "Exercise Tutorial: Technogym Seated Leg Curl Machine",
+    "author": "Travis Tarrant",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=IOufFLwNOTU&format=json"
+  },
+  "leg_extension": {
+    "id": "4ZDm5EbiFI8",
+    "status": "available",
+    "title": "How To Do A Leg Extension",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=4ZDm5EbiFI8&format=json"
+  },
+  "glute_bridge": {
+    "id": "tqp5XQPpTxY",
+    "status": "available",
+    "title": "How To Do A Glute Bridge",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=tqp5XQPpTxY&format=json"
+  },
+  "calf_raise": {
+    "id": "uijZ0RQK95c",
+    "status": "available",
+    "title": "Heel Raises",
+    "author": "NHS University Hospitals Plymouth Physiotherapy",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=uijZ0RQK95c&format=json"
+  },
+  "chest_press": {
+    "id": "CIykDiF4sfg",
+    "status": "available",
+    "title": "How To Do A Seated Chest Press",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=CIykDiF4sfg&format=json"
+  },
+  "incline_machine": {
+    "id": "df8H_mSTYNg",
+    "status": "available",
+    "title": "CHEST EXERCISE: Technogym Plate Loaded Incline Chest Press Machine",
+    "author": "Ria Mestiza",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=df8H_mSTYNg&format=json"
+  },
+  "pec_deck": {
+    "id": "3RSVEKVy4Cg",
+    "status": "available",
+    "title": "How To Use Chest Fly Machine (Pec Deck Explained)",
+    "author": "Colossus Fitness",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=3RSVEKVy4Cg&format=json"
+  },
+  "pushdown": {
+    "id": "LXkCrxn3caQ",
+    "status": "available",
+    "title": "How To Do A Tricep Pushdown",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=LXkCrxn3caQ&format=json"
+  },
+  "crunch": {
+    "id": "NnVhqMQRvmM",
+    "status": "available",
+    "title": "AB EXERCISE - How to do an abdominal crunch (ab crunch)",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=NnVhqMQRvmM&format=json"
+  },
+  "lat_pulldown": {
+    "id": "JGeRYIZdojU",
+    "status": "available",
+    "title": "How To Do A Lat Pulldown",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=JGeRYIZdojU&format=json"
+  },
+  "row": {
+    "id": "lJoozxC0Rns",
+    "status": "available",
+    "title": "How To Do A Seated Cable Row",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=lJoozxC0Rns&format=json"
+  },
+  "hammer": {
+    "id": "B4RznoFvTl4",
+    "status": "available",
+    "title": "How To Do Hammer Curls",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=B4RznoFvTl4&format=json"
+  },
+  "wrist_flex": {
+    "id": "S-ynXc4M-mY",
+    "status": "available",
+    "title": "Simplified: Wrist Curl Quick #Howto",
+    "author": "MuscleWiki",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=S-ynXc4M-mY&format=json"
+  },
+  "wrist_extend": {
+    "id": "lyMpCIUE6ms",
+    "status": "available",
+    "title": "Simplified: Dumbbell Wrist Extension Quick #howto",
+    "author": "MuscleWiki",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=lyMpCIUE6ms&format=json"
+  },
+  "shoulder_press": {
+    "id": "GcY6TZxfS0k",
+    "status": "available",
+    "title": "How To Use The Shoulder Press Machine",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=GcY6TZxfS0k&format=json"
+  },
+  "lateral_raise": {
+    "id": "z-kOn7flIZg",
+    "status": "available",
+    "title": "How To Do Lateral Raises",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=z-kOn7flIZg&format=json"
+  },
+  "reverse_pec": {
+    "id": "4V5dAIui73Y",
+    "status": "available",
+    "title": "Reverse Fly Machine Demonstration For Beginners - Exercise For Bigger Rear Delts (Correct Form)",
+    "author": "THE HUNGRY ELITE ",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=4V5dAIui73Y&format=json"
+  },
+  "dead_bug": {
+    "id": "9RK9UUgKIQE",
+    "status": "available",
+    "title": "How To Do Deadbugs",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=9RK9UUgKIQE&format=json"
+  },
+  "side_plank": {
+    "id": "skgAWZ6CUYw",
+    "status": "available",
+    "title": "Modified Side Plank",
+    "author": "BSR Physical Therapy",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=skgAWZ6CUYw&format=json"
+  },
+  "incline_db": {
+    "id": "oZVCBM9f8Eo",
+    "status": "available",
+    "title": "How To Do A Dumbbell Incline Press",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=oZVCBM9f8Eo&format=json"
+  },
+  "flat_db": {
+    "id": "AduT4Eq-iP0",
+    "status": "available",
+    "title": "How To Do A Dumbbell Bench Press",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=AduT4Eq-iP0&format=json"
+  },
+  "front_plank": {
+    "id": "q4rDeHYMcIg",
+    "status": "available",
+    "title": "How To Do A Plank",
+    "author": "PureGym",
+    "url": "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=q4rDeHYMcIg&format=json"
+  }
+}

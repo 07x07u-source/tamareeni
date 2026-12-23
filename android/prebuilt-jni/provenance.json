@@ -1,0 +1,26 @@
+{
+  "package": "jni",
+  "version": "1.2.1",
+  "source": "https://github.com/dart-lang/native/tree/main/pkgs/jni",
+  "sourceLockMatchesVerifiedRelease": true,
+  "sourceApk": "tamareeni-2.6.0-universal-release.apk",
+  "sourceApkSha256": "d19130db9d9fe5919275244ac44ce9b07f27dee33c4c92074321f077e83c21b7",
+  "purpose": "Optional prebuilt JNI for constrained build; Flutter AOT and Android application code are rebuilt.",
+  "files": [
+    {
+      "path": "armeabi-v7a/libdartjni.so",
+      "bytes": 82048,
+      "sha256": "9d991ea12a04c6c12ada045710feaa95d4c48a99e33e464457799d2764ba8085"
+    },
+    {
+      "path": "arm64-v8a/libdartjni.so",
+      "bytes": 131944,
+      "sha256": "20944891302cadb8be1c0b354f6bc10e0e3959a217dcb044539de56c1e42c5c7"
+    },
+    {
+      "path": "x86_64/libdartjni.so",
+      "bytes": 117256,
+      "sha256": "edbb153fc397579d6e5a7a65ab35ad51e9e44e6568a49aa00e89426f6937e5a5"
+    }
+  ]
+}

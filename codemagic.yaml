@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=https://codemagic.io/codemagic-schema.json
+workflows:
+  ios-unsigned-sideloadly:
+    name: Tamareeni iOS - Sideloadly IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: "3.47.2"
+      xcode: "26.5"
+      cocoapods: default
+      node: "22"
+      groups:
+        - tamareeni_client
+    scripts:
+      - name: Check macOS, Flutter and Xcode
+        script: |
+          set -euo pipefail
+          test "$(uname -s)" = Darwin
+          flutter --version
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --find vtool
+          pod --version
+          node --version
+          flutter doctor -v
+          python3 tool/client_config.py
+      - name: Restore locked dependencies
+        script: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          flutter precache --ios
+      - name: Generate Drift database
+        script: |
+          set -euo pipefail
+          dart run build_runner build --build-filter=lib/data/database.g.dart
+          test -s lib/data/database.g.dart
+          test -s lib/features/nutrition/seed_data.g.dart
+      - name: Install iOS dependencies
+        script: |
+          set -euo pipefail
+          test -s ios/Flutter/Generated.xcconfig
+          cd ios
+          pod install
+          xcodebuild -list -workspace Runner.xcworkspace
+      - name: Analyze
+        script: |
+          set -euo pipefail
+          flutter analyze --no-pub --fatal-infos
+      - name: Run tests
+        script: |
+          set -euo pipefail
+          flutter test --no-pub --concurrency=2 --reporter expanded
+          python3 -m unittest discover -s tool -p 'test_ipa.py' -v
+      - name: Build unsigned release for physical iPhone
+        script: |
+          set -euo pipefail
+          flutter build ios --release --no-codesign --no-pub --dart-define-from-file=config/client.local.json
+          test -d build/ios/iphoneos/Runner.app
+      - name: Stage Payload and package with ditto
+        script: |
+          set -euo pipefail
+          python3 tool/ios_ipa.py package
+      - name: Verify device binaries, IPA, assets and SHA-256
+        script: |
+          set -euo pipefail
+          python3 tool/ios_ipa.py verify
+          cd build/ios/ipa
+          shasum -a 256 -c Tamareeni-2.8.0-iOS-Unsigned.ipa.sha256
+          ls -lh
+    artifacts:
+      - build/ios/ipa/Tamareeni-2.8.0-iOS-Unsigned.ipa
+      - build/ios/ipa/Tamareeni-2.8.0-iOS-Unsigned.ipa.sha256
+      - build/ios/ipa/verification.json
+      - ios/Podfile.lock
