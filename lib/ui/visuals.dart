@@ -14,6 +14,9 @@ Duration motionTime(BuildContext context, [int milliseconds = 240]) =>
     : Duration(milliseconds: milliseconds);
 String dayArtwork(Json day) {
   final id = day['id'] as String? ?? '';
+  if (id.startsWith('ppl_legs')) return 'legs';
+  if (id.startsWith('ppl_pull')) return 'back';
+  if (id.startsWith('ppl_push')) return 'chest';
   if (const ['legs', 'chest', 'back', 'shoulders'].contains(id)) return id;
   final ids = maps(day['exercises']).map((e) => e['id']);
   if (ids.contains('leg_press')) return 'legs';
@@ -22,6 +25,11 @@ String dayArtwork(Json day) {
   return 'chest';
 }
 
+Color dayAccent(Json day) => switch (dayArtwork(day)) {
+  'legs' => const Color(0xff32ba81),
+  'back' => const Color(0xff4e9cf7),
+  _ => const Color(0xffff776e),
+};
 String bannerTitle(Json day) => switch (day['name']) {
   'أرجل فقط' => 'يوم الأرجل',
   'صدر وترايسبس وبطن' => 'صدر وترايسبس',
@@ -29,11 +37,16 @@ String bannerTitle(Json day) => switch (day['name']) {
   'أكتاف وبطن وجوانب' => 'أكتاف وبطن',
   _ => day['name'] as String,
 };
-String dayPoster(Json day) => switch (dayArtwork(day)) {
-  'legs' => 'leg_press',
-  'back' => 'lat_pulldown',
-  'shoulders' => 'lateral_raise',
-  _ => 'chest_press',
+String dayPoster(Json day) => switch (day['id']) {
+  'ppl_push_b' => 'flat_db',
+  'ppl_pull_b' => 'db_shrug',
+  'ppl_legs_b' => 'leg_curl',
+  _ => switch (dayArtwork(day)) {
+    'legs' => 'leg_press',
+    'back' => 'lat_pulldown',
+    'shoulders' => 'lateral_raise',
+    _ => 'chest_press',
+  },
 };
 
 class DayBanner extends StatelessWidget {
@@ -224,7 +237,14 @@ class _TrainingDayTile extends StatelessWidget {
                   const SizedBox(height: 5),
                   Text(
                     bannerTitle(day),
-                    style: const TextStyle(
+                    style: TextStyle(
+                      color: Color.lerp(
+                        dayAccent(day),
+                        Theme.of(context).colorScheme.onSurface,
+                        Theme.of(context).brightness == Brightness.light
+                            ? 0.48
+                            : 0.2,
+                      ),
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                       height: 1.4,
@@ -278,31 +298,35 @@ class DetailFold extends StatelessWidget {
   );
 }
 
-Future<void> showExerciseDemo(BuildContext context, Json exercise) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(c).height * .86,
-          ),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  exercise['name'] as String,
-                  style: Theme.of(c).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 12),
-                ExercisePlayer(exercise: exercise),
-              ],
+Future<void> showExerciseDemo(
+  BuildContext context,
+  Json exercise,
+) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (c) => SafeArea(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .86),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              exercise['name'] as String,
+              style: Theme.of(c).textTheme.titleMedium,
             ),
-          ),
+            const SizedBox(height: 12),
+            ExercisePlayer(exercise: exercise),
+            const SizedBox(height: 12),
+            for (final k in ['setup', 'steps', 'errors', 'breathing', 'safety'])
+              if (exercise[k] != null)
+                Text('${k == 'errors' ? 'تجنّب · ' : ''}${exercise[k]}'),
+          ],
         ),
       ),
-    );
+    ),
+  ),
+);

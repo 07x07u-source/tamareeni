@@ -1,7 +1,44 @@
+import '../../core/model.dart';
+import '../../data/ppl_catalog.dart';
+
+ExerciseVideo? videoFor(Json exercise) {
+  final id = exercise['id'];
+  final info = pplClips[id];
+  if (info == null || exercise['templateId'] != pplTemplate) {
+    return exerciseVideos[id];
+  }
+  return ExerciseVideo(
+    info['youtubeVideoId'],
+    info['videoTitle'],
+    info['videoSource'],
+    videoDuration: info['videoDuration'],
+    videoLanguage: info['videoLanguage'],
+    verificationStatus: 'metadata_and_embed_allowed',
+  );
+}
+
 class ExerciseVideo {
   final String id, title, author;
   final String? note;
-  const ExerciseVideo(this.id, this.title, this.author, {this.note});
+  final String? videoLanguage, alternativeVideoUrl, videoVerifiedAt;
+  final int? videoDuration;
+  final String verificationStatus;
+  String get videoUrl => watchUrl.toString();
+  String get youtubeVideoId => id;
+  String get videoTitle => title;
+  String get videoSource => author;
+  String get videoThumbnail => 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
+  const ExerciseVideo(
+    this.id,
+    this.title,
+    this.author, {
+    this.note,
+    this.videoLanguage,
+    this.videoDuration,
+    this.alternativeVideoUrl,
+    this.videoVerifiedAt,
+    this.verificationStatus = 'review_pending',
+  });
   Uri get watchUrl => Uri.https('www.youtube.com', '/watch', {'v': id});
 }
 
@@ -162,7 +199,7 @@ function report(event,code){TamareeniVideo.postMessage(JSON.stringify({event:eve
 function onYouTubeIframeAPIReady(){
  player=new YT.Player('player',{
   host:'https://www.youtube-nocookie.com',videoId:'${video.id}',width:'100%',height:'100%',
-  playerVars:{autoplay:1,playsinline:1,controls:1,fs:1,rel:0,hl:'ar',cc_load_policy:1,cc_lang_pref:'ar',origin:'$videoAppOrigin',widget_referrer:'$videoAppOrigin'},
+  playerVars:{autoplay:0,playsinline:1,controls:1,fs:1,rel:0,hl:'ar',cc_load_policy:1,cc_lang_pref:'ar',origin:'$videoAppOrigin',widget_referrer:'$videoAppOrigin'},
   events:{onReady:function(){report('ready',0);},onStateChange:function(e){report('state',e.data);},onError:function(e){report('error',e.data);}}
  });
 }

@@ -12,7 +12,7 @@ import '../features/backup/backup_service.dart';
 import 'common.dart';
 import 'home.dart';
 
-const applicationVersion = '2.8.0 (11)';
+const applicationVersion = '3.0.0 (12)';
 
 Future<void> editProfile(
   BuildContext context,
@@ -523,93 +523,177 @@ class RemindersScreen extends ConsumerWidget {
         ),
         Text(
           Platform.isIOS
-              ? 'تتكرر المواعيد أسبوعيًا حسب توقيت التدريب. تُراعى ساعات الهدوء التي اخترتها في التغذية.'
+              ? 'تُجدول أقرب المواعيد حسب توقيت التدريب وساعات الهدوء، وتتجدد عند فتح التطبيق.'
               : 'قد يؤخر Android التنبيهات غير الدقيقة. بعد Force Stop أعد فتح التطبيق لاستعادة الجدولة.',
         ),
-        for (final type in ['workout', 'weight'])
-          Builder(
-            builder: (c) {
-              final id = 'reminder_$type';
-              final reminder =
-                  data.find(id) ??
-                  {
-                    'id': id,
-                    'type': type,
-                    'name': type == 'workout' ? 'موعد التمرين' : 'قياس الوزن',
-                    'enabled': false,
-                    'days': type == 'workout' ? [6, 1, 3, 5] : [6],
-                    'hour': type == 'workout' ? 18 : 8,
-                    'minute': 0,
-                  };
-              return Panel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(reminder['name'] as String),
-                      value: reminder['enabled'] == true,
-                      onChanged: (v) => guard(context, () async {
-                        reminder['enabled'] = v;
-                        await ref
-                            .read(repositoryProvider)
-                            .put('reminder', reminder);
-                        await ref.read(restProvider).scheduleReminders();
-                      }),
-                    ),
-                    Wrap(
-                      spacing: 4,
-                      children: List.generate(7, (i) {
-                        final day = sundayFirst[i];
-                        return FilterChip(
-                          label: Text(weekdays[day]),
-                          selected: (reminder['days'] as List).contains(day),
-                          onSelected: (v) => guard(context, () async {
-                            final days = List<int>.from(
-                              reminder['days'] as List,
-                            );
-                            if (v) {
-                              days.add(day);
-                            } else {
-                              days.remove(day);
-                            }
-                            reminder['days'] = days;
-                            await ref
-                                .read(repositoryProvider)
-                                .put('reminder', reminder);
-                            await ref.read(restProvider).scheduleReminders();
-                          }),
-                        );
-                      }),
-                    ),
-                    TextButton.icon(
-                      icon: const Icon(Icons.schedule),
-                      label: Text(
-                        '${reminder['hour']}:${(reminder['minute'] as int).toString().padLeft(2, '0')}',
-                      ),
-                      onPressed: () => guard(context, () async {
-                        final t = await showTimePicker(
-                          context: context,
-                          initialTime: TimeOfDay(
-                            hour: reminder['hour'] as int,
-                            minute: reminder['minute'] as int,
-                          ),
-                        );
-                        if (t != null) {
-                          reminder['hour'] = t.hour;
-                          reminder['minute'] = t.minute;
+        for (final option in [
+          (
+            'pplAlerts',
+            'تنبيهات الحصص',
+            data.find('reminder_workout')?['enabled'] != false,
+          ),
+          ('leadHour', 'التذكير الأول قبل التمرين', true),
+          ('leadHalf', 'التذكير الثاني قبل التمرين', true),
+          ('startAlert', 'عند بداية الحصة', true),
+          ('followWorkout', 'تذكير عند عدم الإكمال', false),
+          ('weeklySummary', 'ملخص السبت', true),
+          ('recordAlert', 'رقم شخصي جديد', true),
+          ('restAlert', 'انتهاء الراحة عند تفعيل تنبيهات المؤقت', true),
+          ('sound', 'صوت التنبيهات', true),
+        ])
+          SwitchListTile.adaptive(
+            title: Text(option.$2),
+            value: data.settings[option.$1] ?? option.$3,
+            onChanged: (v) => guard(context, () async {
+              await ref
+                  .read(repositoryProvider)
+                  .change('settings', (s) => s[option.$1] = v);
+              if (['sound', 'restAlert'].contains(option.$1)) {
+                await ref.read(restProvider).reconcile();
+              }
+            }),
+          ),
+        ListTile(
+          title: const Text('فواصل التذكير بالدقائق'),
+          subtitle: Text(
+            'قبل الموعد بـ ${data.settings['firstLead'] ?? 60} و${data.settings['secondLead'] ?? 30} · بعده بـ ${data.settings['followMinutes'] ?? 90}',
+          ),
+          onTap: () => guard(context, () async {
+            final values = await editForm(context, 'الفواصل بالدقائق', [
+              for (final field in [
+                ('firstLead', 'التذكير الأول', 60),
+                ('secondLead', 'التذكير الثاني', 30),
+                ('followMinutes', 'بعد الموعد', 90),
+              ])
+                FormFieldSpec(
+                  field.$1,
+                  field.$2,
+                  numeric: true,
+                  required: true,
+                  initial: '${data.settings[field.$1] ?? field.$3}',
+                ),
+            ]);
+            if (values == null) return;
+            await ref.read(repositoryProvider).change('settings', (s) {
+              for (final key in values.keys) {
+                final n = number(values[key]);
+                if (n == null || n < 1 || n > 360 || n % 1 != 0) {
+                  throw const FormatException('اختر من دقيقة إلى 360 دقيقة.');
+                }
+                s[key] = n.toInt();
+              }
+            });
+          }),
+        ),
+        ListTile(
+          title: const Text('وقت ملخص السبت'),
+          subtitle: Text(
+            TimeOfDay(
+              hour: (data.settings['summaryMinutes'] ?? 1080) ~/ 60,
+              minute: (data.settings['summaryMinutes'] ?? 1080) % 60,
+            ).format(context),
+          ),
+          onTap: () => guard(context, () async {
+            final n = data.settings['summaryMinutes'] as int? ?? 1080;
+            final t = await showTimePicker(
+              context: context,
+              initialTime: TimeOfDay(hour: n ~/ 60, minute: n % 60),
+            );
+            if (t != null) {
+              await ref
+                  .read(repositoryProvider)
+                  .change(
+                    'settings',
+                    (s) => s['summaryMinutes'] = t.hour * 60 + t.minute,
+                  );
+            }
+          }),
+        ),
+        ListTile(
+          title: const Text('تعديل أوقات التدريب'),
+          onTap: () => context.push('/setup'),
+        ),
+        Builder(
+          builder: (c) {
+            const id = 'reminder_weight';
+            final reminder =
+                data.find(id) ??
+                {
+                  'id': id,
+                  'type': 'weight',
+                  'name': 'قياس الوزن',
+                  'enabled': false,
+                  'days': [DateTime.sunday],
+                  'hour': 8,
+                  'minute': 0,
+                };
+            return Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(reminder['name'] as String),
+                    value: reminder['enabled'] == true,
+                    onChanged: (v) => guard(context, () async {
+                      reminder['enabled'] = v;
+                      await ref
+                          .read(repositoryProvider)
+                          .put('reminder', reminder);
+                      await ref.read(restProvider).scheduleReminders();
+                    }),
+                  ),
+                  Wrap(
+                    spacing: 4,
+                    children: List.generate(7, (i) {
+                      final day = trainingWeek[i];
+                      return FilterChip(
+                        label: Text(weekdays[day]),
+                        selected: (reminder['days'] as List).contains(day),
+                        onSelected: (v) => guard(context, () async {
+                          final days = List<int>.from(reminder['days'] as List);
+                          if (v) {
+                            days.add(day);
+                          } else {
+                            days.remove(day);
+                          }
+                          reminder['days'] = days;
                           await ref
                               .read(repositoryProvider)
                               .put('reminder', reminder);
                           await ref.read(restProvider).scheduleReminders();
-                        }
-                      }),
+                        }),
+                      );
+                    }),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.schedule),
+                    label: Text(
+                      '${reminder['hour']}:${(reminder['minute'] as int).toString().padLeft(2, '0')}',
                     ),
-                  ],
-                ),
-              );
-            },
-          ),
+                    onPressed: () => guard(context, () async {
+                      final t = await showTimePicker(
+                        context: context,
+                        initialTime: TimeOfDay(
+                          hour: reminder['hour'] as int,
+                          minute: reminder['minute'] as int,
+                        ),
+                      );
+                      if (t != null) {
+                        reminder['hour'] = t.hour;
+                        reminder['minute'] = t.minute;
+                        await ref
+                            .read(repositoryProvider)
+                            .put('reminder', reminder);
+                        await ref.read(restProvider).scheduleReminders();
+                      }
+                    }),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
       ],
     ),
   );

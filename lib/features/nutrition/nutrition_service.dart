@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/model.dart';
+import '../../core/platform.dart';
+import '../session/rest_service.dart';
 import '../../data/repository.dart';
 import 'nutrition_repository.dart';
 import 'ios_schedule.dart';
@@ -34,12 +36,14 @@ class NutritionService extends ChangeNotifier {
             .where(
               (r) => [
                 'schedule',
+                'session',
+                'daily',
+                'reminder',
                 'day',
                 'settings',
                 'nutrition_settings',
                 'nutrition_plan',
                 if (Platform.isIOS) ...[
-                  'reminder',
                   'nutrition_occurrence',
                   'nutrition_intake',
                   'nutrition_fluid',
@@ -47,7 +51,12 @@ class NutritionService extends ChangeNotifier {
                 ],
               ].contains(r['_kind']),
             )
-            .map((r) => [r['id'], r['_updated']])
+            .map(
+              (r) => [
+                r['id'],
+                if (r['_kind'] == 'session') r['status'] else r['_updated'],
+              ],
+            )
             .toList(),
       );
       if (fingerprint != scheduleFingerprint) {
@@ -85,6 +94,13 @@ class NutritionService extends ChangeNotifier {
     try {
       repo.notifyExternalChange();
       if (mobile) {
+        if (Platform.isIOS) {
+          final reduce = await channel.invokeMethod<bool>('reduceTransparency');
+          if (reduce != null &&
+              (await repo.get('settings'))['opaque'] != reduce) {
+            await repo.change('settings', (s) => s['opaque'] = reduce);
+          }
+        }
         final zone = await channel.invokeMethod<String>('zone');
         if (zone != null) {
           // Reject an unsupported device alias before persisting an unusable zone.
@@ -106,6 +122,9 @@ class NutritionService extends ChangeNotifier {
       }
       await NutritionRepository(repo).ensureHorizon();
       if (mobile) {
+        if (Platform.isAndroid && active && !_disposed) {
+          await RestService(repo, AndroidBridge()).scheduleReminders();
+        }
         final args = Platform.isIOS
             ? iosReminderPlan(await repo.read(), DateTime.now())
             : {'path': '${root.path}/tamareeni.sqlite'};

@@ -58,11 +58,14 @@ String loadHistoryStamp(Json exercise, List<Json> sessions, List<String> ids) {
                         'type',
                         'status',
                         'grams',
+                        if (set['leftGrams'] != null) 'leftGrams',
                         'value',
                         'right',
                         'left',
                         'rir',
                         'pain',
+                        if (set.containsKey('fatigue')) 'fatigue',
+                        if (set.containsKey('poorForm')) 'poorForm',
                         'completedSides',
                       ])
                         key: set[key],
@@ -158,6 +161,7 @@ LoadGuide loadGuidance(
           (s) =>
               s['status'] != 'completed' ||
               s['grams'] is! int ||
+              (s['leftGrams'] != null && s['grams'] != s['leftGrams']) ||
               (s['grams'] as int) <= 0 ||
               (ex['mode'] == 'separate' &&
                   !['right', 'left'].every(confirmedSides(s).contains)) ||
@@ -300,6 +304,49 @@ LoadGuide loadGuidance(
   if (uniform(latest.work) == null) {
     return hold(
       'الأوزان مختلطة أو بعض المجموعات غير مؤكدة؛ لا يوجد حمل موحد يمكن تغييره.',
+    );
+  }
+  if (ex['templateId'] == pplTemplate) {
+    final work = latest.work;
+    if (work.any(
+      (s) => s['poorForm'] == true || s['fatigue'] == true || s['rir'] == 0,
+    )) {
+      return hold(
+        'راجع الأداء وخذ وقتًا إضافيًا للاستشفاء. لا ترفع الحمل مع الإجهاد.',
+        kind: 'review',
+      );
+    }
+    final fields = ex['mode'] == 'separate' ? ['right', 'left'] : ['value'];
+    if (work.any((s) => fields.any((k) => s[k] < ex['min']))) {
+      return hold(
+        'أقل من الحد الأدنى. راجع الأداء وخفّض الوزن عند الحاجة.',
+        kind: 'review',
+      );
+    }
+    if (!work.every((s) => fields.every((k) => s[k] >= ex['max']))) {
+      return hold('حافظ على الوزن وحاول تحسين العدات.');
+    }
+    if (work.any((s) => s['rir'] == null || s['rir'] < 2)) {
+      return hold(
+        'تأكد من جودة الحركة وسجّل عدتين على الأقل في الاحتياط قبل اقتراح الزيادة.',
+      );
+    }
+    final step = plan?['stepGrams'] as int? ?? ex['stepGrams'] as int?;
+    if (step == null || step <= 0) {
+      return hold('بلغت أعلى النطاق. حدّد أصغر زيادة متاحة لهذا الجهاز أولًا.');
+    }
+    final base = uniform(work)!;
+    if (base + step > (plan?['maxGrams'] ?? 2000000)) {
+      return hold('الاقتراح يتجاوز حد الجهاز.');
+    }
+    return LoadGuide(
+      'increase',
+      'يمكنك تجربة زيادة الوزن في الحصة القادمة',
+      'أتممت مجموعات العمل عند أعلى النطاق. اقبل درجة واحدة فقط إذا كان الأداء سليمًا وكنت مستعدًا.',
+      candidateGrams: base + step,
+      startingGrams: base,
+      previousGrams: base,
+      sessionIds: [latest.session['id']],
     );
   }
   if (attempts.length < 2) {

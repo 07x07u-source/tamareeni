@@ -219,7 +219,7 @@ void validateRows(List<Json> rows, {bool full = false}) {
             (!RegExp(r'^[a-f0-9]{64}$')
                     .hasMatch(r['basedOnFingerprint'] as String? ?? '') ||
                 r['basedOn'] is! List ||
-                (r['basedOn'] as List).length != 2)) {
+                !intRange((r['basedOn'] as List).length, 1, 2))) {
           throw const FormatException('مصادر قبول الحمل غير صالحة.');
         }
         if (r['exerciseId'] is! String ||
@@ -248,6 +248,13 @@ void validateRows(List<Json> rows, {bool full = false}) {
           throw const FormatException('نطاق حمل غير متطابق.');
         }
       case 'daily':
+        if ((r['walkMinutes'] != null &&
+                !intRange(r['walkMinutes'], 0, 1440)) ||
+            (r['sleepMinutes'] != null &&
+                !intRange(r['sleepMinutes'], 0, 1440)) ||
+            (r['lightActivity'] != null && r['lightActivity'] is! String)) {
+          throw const FormatException('سجل نشاط غير صالح.');
+        }
         validDate(r['date']);
         if (r['id'] != 'daily_${r['date']}' ||
             r['closed'] is! bool ||
@@ -343,12 +350,19 @@ void validateRows(List<Json> rows, {bool full = false}) {
             throw const FormatException('نسخة تمرين غير صالحة.');
           }
           for (final s in maps(ex['sets'])) {
-            for (final key in ['grams', 'value', 'right', 'left', 'rir']) {
+            for (final key in [
+              'grams',
+              'leftGrams',
+              'value',
+              'right',
+              'left',
+              'rir',
+            ]) {
               if (s[key] != null &&
                   !intRange(
                     s[key],
                     0,
-                    key == 'grams'
+                    ['grams', 'leftGrams'].contains(key)
                         ? 2000000
                         : key == 'rir'
                         ? 10
@@ -415,6 +429,27 @@ void validateRows(List<Json> rows, {bool full = false}) {
           throw const FormatException('مسار صورة غير صالح.');
         }
       case 'settings':
+        for (final key in [
+          'firstLead',
+          'secondLead',
+          'followMinutes',
+          'summaryMinutes',
+        ]) {
+          if (r[key] != null &&
+              !intRange(
+                r[key],
+                key == 'summaryMinutes' ? 0 : 1,
+                key == 'summaryMinutes' ? 1439 : 360,
+              )) {
+            throw const FormatException('وقت تذكير غير صالح.');
+          }
+        }
+        if (r['pplStart'] != null) validDate(r['pplStart']);
+        if (r['rampStart'] != null) validDate(r['rampStart']);
+        if ((r['rampCap'] != null && !intRange(r['rampCap'], 1, 3)) ||
+            (r['thirdSlots'] != null && r['thirdSlots'] is! List)) {
+          throw const FormatException('تدرج غير صالح.');
+        }
         if (r['zone'] is! String || r['startDate'] is! String) {
           throw const FormatException('إعدادات غير صالحة.');
         }
@@ -567,6 +602,7 @@ class BackupService {
             'optional',
             'loadBasis',
             'comparisonScope',
+            'leftKgIfDifferent',
           ].map(csvCell).join(','),
         );
         for (final s in rows.where(
@@ -608,6 +644,9 @@ class BackupService {
                   e['optional'] == true,
                   e['loadBasis'] ?? e['load'],
                   scope(e),
+                  set['leftGrams'] == null
+                      ? null
+                      : (set['leftGrams'] as num) / 1000,
                 ].map(csvCell).join(','),
               );
             }
@@ -638,7 +677,7 @@ class BackupService {
               null,
               null,
               ...List<Object?>.filled(10, null),
-              ...List<Object?>.filled(8, null),
+              ...List<Object?>.filled(9, null),
             ].map(csvCell).join(','),
           );
         }
@@ -651,7 +690,7 @@ class BackupService {
                 'nutrition_supplement',
               ].contains(r['_kind']),
         )) {
-          final cells = List<Object?>.filled(37, null);
+          final cells = List<Object?>.filled(38, null);
           cells[0] = row['_kind'];
           cells[1] = row['localDate'];
           cells[2] = row['id'];
@@ -941,8 +980,48 @@ class BackupService {
           );
         }
         if (conflict == 'current') continue;
+        if (conflict == 'newest') {
+          // Imported clocks cannot safely resolve a structural plan conflict,
+          // erasure, active workout or multi-row nutrition transaction.
+          if (existing['_kind'] != r['_kind'] ||
+              r['_deleted'] == true ||
+              existing['_deleted'] == true ||
+              ![
+                'measurement',
+                'session',
+                'daily',
+                'photo',
+                'equipmentProfile',
+                'loadPlan',
+              ].contains(r['_kind']) ||
+              active(existing) ||
+              active(r) ||
+              (existing['_updated'] as int) >= (r['_updated'] as int)) {
+            continue;
+          }
+        }
       }
-      combined[id] = r;
+      if (merge &&
+          existing != null &&
+          canonical(existing, oldLabels) == canonical(r, newLabels)) {
+        continue;
+      }
+      if (merge &&
+          current.settings['activeTemplate'] == pplTemplate &&
+          r['_kind'] == 'schedule' &&
+          r['templateId'] != pplTemplate &&
+          r['_deleted'] != true &&
+          (r['date'] as String).compareTo(
+                current.settings['pplStart'] ?? dateKey(current.now()),
+              ) >=
+              0 &&
+          !incoming.any(
+            (item) => item['_kind'] == 'session' && item['scheduleId'] == id,
+          )) {
+        combined[id] = {...r, 'planArchived': true};
+      } else {
+        combined[id] = r;
+      }
     }
     validateRows(combined.values.toList(), full: preview.full);
     // Copy new files to unique names first. DB commit is the only publication point.
@@ -992,8 +1071,20 @@ class BackupService {
         r['sha256'] = hash;
       }
       await repo.db.transaction(() async {
-        await repo.db.delete(repo.db.records).go();
+        // Refuse a stale preview if an alarm or an edit wrote during file staging.
+        final live = (await repo.read()).rows.where(
+          (r) => r['_kind'] != 'timer',
+        );
+        final baseline = {for (final r in old) r['id']: r};
+        if (live.length != baseline.length ||
+            live.any((r) => jsonEncode(baseline[r['id']]) != jsonEncode(r))) {
+          throw StateError(
+            'تغيرت البيانات أثناء المعاينة. أعد فتح النسخة للمحافظة على آخر تعديل.',
+          );
+        }
+        if (!merge) await repo.db.delete(repo.db.records).go();
         for (final r in combined.values) {
+          if (merge && identical(baseline[r['id']], r)) continue;
           await repo.put(
             r['_kind'] as String,
             r,

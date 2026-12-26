@@ -43,11 +43,11 @@ flutter build ios --release --no-codesign --no-pub --dart-define-from-file=confi
 ```
 
 4. يتوقع البرنامج `build/ios/iphoneos/Runner.app`، ويفحص معرّف الحزمة والإصدار والمنصة الفعلية عبر lipo وvtool. ينسخ التطبيق بواسطة ditto إلى Payload ثم يحزمه من المجلد الأب. يفحص كل ملف والأذونات والروابط والأصول ومحتوى الأرشيف. لا ينقل IPA إلى مجلد التسليم إذا فشل التحقق.
-5. عند نجاح البناء افتح Artifacts وحمّل `Tamareeni-2.8.0-iOS-Unsigned.ipa` و`Tamareeni-2.8.0-iOS-Unsigned.ipa.sha256` و`verification.json` في مجلد واحد. ملف Podfile.lock الناتج متاح أيضًا لمراجعة التبعيات الأصلية وتثبيتها في البناء التالي. إذا نزّلت حزمة Artifacts مضغوطة ففك الحزمة الخارجية فقط.
+5. عند نجاح البناء افتح Artifacts وحمّل `Tamareeni-3.0.0-iOS-Unsigned.ipa` و`Tamareeni-3.0.0-iOS-Unsigned.ipa.sha256` و`verification.json` في مجلد واحد. ملف Podfile.lock الناتج متاح أيضًا لمراجعة التبعيات الأصلية وتثبيتها في البناء التالي. إذا نزّلت حزمة Artifacts مضغوطة ففك الحزمة الخارجية فقط.
 6. قارن البصمة من PowerShell قبل التثبيت.
 
 ```powershell
-$ipa = 'Tamareeni-2.8.0-iOS-Unsigned.ipa'
+$ipa = 'Tamareeni-3.0.0-iOS-Unsigned.ipa'
 $expected = ((Get-Content "$ipa.sha256" -Raw) -split '\s+')[0]
 if ((Get-FileHash -LiteralPath $ipa -Algorithm SHA256).Hash -ne $expected) { throw 'SHA-256 mismatch' }
 ```

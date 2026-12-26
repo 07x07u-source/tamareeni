@@ -39,10 +39,10 @@ void main() {
 
   test('opt in only, Sunday first without changing a training date', () async {
     expect(await events(), isEmpty);
-    expect(dateKey(weekStart(DateTime(2026, 12, 5))), date);
+    expect(dateKey(weekStart(DateTime(2026, 12, 5))), '2026-11-29');
     expect(
       (await repo.read()).days.map((d) => d['weekday']),
-      unorderedEquals([6, 1, 3, 5]),
+      orderedEquals([7, 1, 2, 3, 4, 5]),
     );
   });
   test(
@@ -72,41 +72,38 @@ void main() {
       expect(await events(), equals(before));
     },
   );
-  test(
-    'limit, deterministic deduplication, rolling refills, 14 weekly alarms',
-    () async {
-      await enable();
-      for (var i = 1; i < 9; i++) {
-        await food.ensureDay(dateKey(DateTime.utc(2026, 11, 29 + i)));
-      }
-      await repo.change('settings', (s) => s['reminders'] = true);
-      for (final kind in ['weight', 'workout']) {
-        await repo.put('reminder', {
-          'id': 'reminder_$kind',
-          'type': kind,
-          'name': kind,
-          'enabled': true,
-          'days': [1, 2, 3, 4, 5, 6, 7, 7],
-          'hour': 10,
-          'minute': 20,
-        });
-      }
-      final data = await repo.read();
-      final plan = iosReminderPlan(data, now);
-      final rows = maps(plan['events']);
-      expect(rows.length, 62);
-      expect(rows.map((r) => r['id']).toSet(), hasLength(62));
-      expect(rows.where((r) => r['weekday'] != null), hasLength(14));
-      expect(plan['deferred'], greaterThan(0));
-      final timed = rows.skip(14).map((r) => r['at'] as int).toList();
-      expect(timed, orderedEquals(timed.toList()..sort()));
-      final next = maps(
-        iosReminderPlan(data, now.add(const Duration(days: 1)))['events'],
-      );
-      expect(next.last['at'], greaterThan(timed.last));
-      expect(iosReminderPlan(data, now), equals(plan));
-    },
-  );
+  test('limit, deterministic deduplication, rolling refills, seven weight reminders and dated workouts', () async {
+    await enable();
+    for (var i = 1; i < 9; i++) {
+      await food.ensureDay(dateKey(DateTime.utc(2026, 11, 29 + i)));
+    }
+    await repo.change('settings', (s) => s['reminders'] = true);
+    for (final kind in ['weight', 'workout']) {
+      await repo.put('reminder', {
+        'id': 'reminder_$kind',
+        'type': kind,
+        'name': kind,
+        'enabled': true,
+        'days': [1, 2, 3, 4, 5, 6, 7, 7],
+        'hour': 10,
+        'minute': 20,
+      });
+    }
+    final data = await repo.read();
+    final plan = iosReminderPlan(data, now);
+    final rows = maps(plan['events']);
+    expect(rows.length, 62);
+    expect(rows.map((r) => r['id']).toSet(), hasLength(62));
+    expect(rows.where((r) => r['weekday'] != null), hasLength(7));
+    expect(plan['deferred'], greaterThan(0));
+    final timed = rows.skip(7).map((r) => r['at'] as int).toList();
+    expect(timed, orderedEquals(timed.toList()..sort()));
+    final next = maps(
+      iosReminderPlan(data, now.add(const Duration(days: 1)))['events'],
+    );
+    expect(next.last['at'], greaterThan(timed.last));
+    expect(iosReminderPlan(data, now), equals(plan));
+  });
   test(
     'water, creatine, custom sleep and cross-midnight quiet hours',
     () async {

@@ -16,6 +16,8 @@ import '../core/platform.dart';
 import '../ui/daily_tasks.dart';
 import '../ui/glass.dart';
 import '../ui/home.dart';
+import '../ui/training_report.dart';
+import '../ui/ppl.dart';
 import '../ui/load_guidance.dart';
 import '../ui/music.dart';
 import '../ui/nutrition.dart';
@@ -163,6 +165,18 @@ class _AppState extends ConsumerState<TamareeniApp>
         ],
       ),
       GoRoute(
+        path: '/recovery',
+        pageBuilder: (c, s) => detailPage(s, const RecoveryPage()),
+      ),
+      GoRoute(
+        path: '/training-report',
+        pageBuilder: (c, s) => detailPage(s, const TrainingReport()),
+      ),
+      GoRoute(
+        path: '/ramp',
+        pageBuilder: (c, s) => detailPage(s, const RampPage()),
+      ),
+      GoRoute(
         path: '/history',
         pageBuilder: (c, s) => detailPage(s, const HistoryScreen()),
       ),
@@ -237,7 +251,11 @@ class _AppState extends ConsumerState<TamareeniApp>
         path: '/library',
         pageBuilder: (c, s) => detailPage(s, const LibraryScreen()),
       ),
-      GoRoute(path: '/muscles', builder: (c, s) => const MusclesScreen()),
+      GoRoute(
+        path: '/muscles',
+        builder: (c, s) =>
+            MusclesScreen(exercise: s.uri.queryParameters['exercise']),
+      ),
       GoRoute(
         path: '/music',
         pageBuilder: (c, s) => detailPage(s, const MusicScreen()),
@@ -585,6 +603,7 @@ class _AppState extends ConsumerState<TamareeniApp>
                 viewPadding: inset == null
                     ? media.viewPadding
                     : media.viewPadding.copyWith(bottom: inset),
+                highContrast: media.highContrast || settings['opaque'] == true,
                 disableAnimations:
                     settings['reduced'] == true ||
                     MediaQuery.of(context).disableAnimations,

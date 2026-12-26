@@ -53,7 +53,7 @@ void main() {
     expect(after.find('old_weight')!['value'], 62);
     expect(after.of('nutrition_intake'), isEmpty);
     expect(after.of('nutrition_fluid'), isEmpty);
-    expect(after.of('day').length, 4);
+    expect(after.of('day').length, 6);
   });
   test('two half shakes add up; duplicated operation and deleted-action replay never double food or fluids', () async {
     var d = await repo.read();
@@ -258,7 +258,7 @@ void main() {
     final preview = await backup.inspect(file);
     await backup.restore(preview);
     final restored = await repo.read();
-    expect(restored.of('day').length, 4);
+    expect(restored.of('day').length, 6);
     expect(restored.of('nutrition_food').length, 21);
     expect(restored.of('nutrition_intake'), isEmpty);
   });

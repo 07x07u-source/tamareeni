@@ -14,7 +14,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "build/ios"
 APP = BASE / "iphoneos/Runner.app"
-NAME = "Tamareeni-2.8.0-iOS-Unsigned.ipa"
+NAME = "Tamareeni-3.0.0-iOS-Unsigned.ipa"
 PREFIX = "Payload/Runner.app/"
 STAGED = BASE / "unsigned-staging" / NAME
 OUTPUT = BASE / "ipa"

@@ -13,14 +13,23 @@ import '../features/nutrition/bootstrap.dart';
 import 'database.dart';
 import 'seed.dart';
 import 'machine_plan.dart';
+import 'ppl_catalog.dart';
+import 'ppl_plan.dart';
 
 const ids = Uuid();
 
 class AppData {
   final List<Json> rows;
   AppData(this.rows);
-  List<Json> of(String kind) =>
-      rows.where((r) => r['_kind'] == kind && r['_deleted'] != true).toList();
+  List<Json> of(String kind) => rows
+      .where(
+        (r) =>
+            r['_kind'] == kind &&
+            r['_deleted'] != true &&
+            r['planArchived'] != true &&
+            (kind != 'schedule' || r['status'] != 'skipped'),
+      )
+      .toList();
   Json? find(String id) {
     for (final r in rows) {
       if (r['id'] == id && r['_deleted'] != true) return r;
@@ -30,7 +39,19 @@ class AppData {
 
   Json get profile => find('profile') ?? {};
   Json get settings => find('settings') ?? {};
-  List<Json> get days => of('day');
+  List<Json> get days => of('day')
+    ..sort(
+      (a, b) => weekOffset(a['weekday']).compareTo(weekOffset(b['weekday'])),
+    );
+  bool get caution {
+    final today = dateKey(now());
+    if (find('daily_$today')?['recovery'] == true) return true;
+    return sessions.reversed
+        .where((s) => !active(s) && s['status'] != 'cancelled')
+        .take(1)
+        .any((s) => setsOf(s).any(strained));
+  }
+
   List<Json> get sessions => of('session')
     ..sort((a, b) => (a['startedAt'] as int).compareTo(b['startedAt'] as int));
   Json? get current {
@@ -54,7 +75,7 @@ class AppData {
       }
       final profile = equipmentSettings(id, exerciseId: ex['id'] as String);
       setups.add(copy(profile));
-      if (['machine', 'added'].contains(ex['load']) &&
+      if (['machine', 'added', 'assistance'].contains(ex['load']) &&
           ['machine', 'cable'].contains(find(id)?['type']) &&
           (profile['deviceKey'] as String? ?? '').isNotEmpty) {
         keys.add(profile['deviceKey'] as String);
@@ -141,6 +162,14 @@ class Repository {
       .map((rows) => AppData(rows.map(decode).toList()));
   Future<AppData> read() async =>
       AppData((await db.select(db.records).get()).map(decode).toList());
+  Future<Json?> timer() async {
+    final r =
+        await (db.select(db.records)
+              ..where((r) => r.id.equals('timer') & r.deleted.equals(false)))
+            .getSingleOrNull();
+    return r == null ? null : decode(r);
+  }
+
   Future<Json> get(String id) async => decode(
     await (db.select(db.records)..where((r) => r.id.equals(id))).getSingle(),
   );
@@ -237,18 +266,167 @@ class Repository {
     final r = await get(id);
     await put(r['_kind'] as String, r, deleted: true);
   });
+  Future<bool> _exists(String id) async =>
+      (await (db.select(db.records)
+            ..where((r) => r.id.equals(id) & r.deleted.equals(false)))
+          .getSingleOrNull()) !=
+      null;
   Future<void> seed() => db.transaction(() async {
     await _seedBase();
     await upgradeMachinePlan();
-    if ((await read()).find('nutrition_meta') == null) {
+    await upgradePpl();
+    if (!await _exists('nutrition_meta')) {
       for (final row in nutritionSeedRows()) {
         await put(row['_kind'] as String, row);
       }
     }
   });
-  Future<void> upgradeMachinePlan() => db.transaction(() async {
+  // The Records schema already stores versioned JSON. The marker, archive
+  // snapshots and activation share one transaction, including on old imports.
+  Future<void> upgradePpl() => db.transaction(() async {
+    if (await _exists('training_$pplTemplate')) return;
     final data = await read();
-    if (data.find('training_$machineTemplate') != null) return;
+    final now = data.now(), today = dateKey(now);
+    final linked = data.sessions.map((s) => s['scheduleId']).toSet();
+    final old = data.days.where((d) => d['templateId'] != pplTemplate).toList();
+    for (final day in old) {
+      await put('trainingTemplate', {
+        'id': 'training_v2_${day['id']}',
+        'templateId': day['templateId'] ?? machineTemplate,
+        'day': copy(day),
+        'savedAt': now.millisecondsSinceEpoch,
+      });
+      await put('day', {...day, 'planArchived': true});
+    }
+    final appointments =
+        data
+            .of('schedule')
+            .where(
+              (p) =>
+                  old.any((d) => d['id'] == p['dayId']) &&
+                  (p['date'] as String).compareTo(today) >= 0,
+            )
+            .toList()
+          ..sort((a, b) => (a['date'] as String).compareTo(b['date']));
+    for (final p in appointments.where((p) => !linked.contains(p['id']))) {
+      await put('schedule', {...p, 'planArchived': true});
+    }
+    for (final t in pplEquipment) {
+      if (data.find(t['id']) == null) await put('equipment', t);
+    }
+    final defaults = {for (final ex in machineExercises()) ex['id']: ex};
+    final catalog = <String, Json>{};
+    for (final ex in pplExercises()) {
+      final prior = data.find(ex['id']);
+      if (prior != null) {
+        final original = defaults[ex['id']];
+        for (final key in ['name', 'setup', 'steps', 'errors']) {
+          final value = prior[key];
+          if (value is String &&
+              value.trim().isNotEmpty &&
+              original?[key] != value) {
+            ex[key] = value;
+            if (key == 'name') ex['exerciseNameAr'] = value;
+          }
+        }
+        for (final k in [
+          'favorite',
+          'equipmentId',
+          'stepGrams',
+          'stepsByScope',
+          'plannedGrams',
+          'notes',
+          'equipmentNotes',
+          'archived',
+        ]) {
+          if (prior.containsKey(k)) ex[k] = prior[k];
+        }
+      }
+      catalog[ex['id']] = ex;
+      await put('exercise', ex);
+    }
+    final preferences = data
+        .of('reminder')
+        .where((r) => r['type'] == 'workout' && r['enabled'] == true);
+    for (final day in pplDays) {
+      if (data.find(day['id']) != null) continue;
+      final weekday = day['weekday'];
+      final previous = old.where((d) => d['weekday'] == weekday).firstOrNull;
+      final saved = preferences
+          .where((r) => (r['days'] as List).contains(weekday))
+          .firstOrNull;
+      final timing =
+          saved ?? previous ?? preferences.firstOrNull ?? old.firstOrNull;
+      final slots = maps(day['slots']);
+      await put('day', {
+        'id': day['id'],
+        'name': day['name'],
+        'weekday': weekday,
+        'templateId': pplTemplate,
+        'version': 3,
+        'hour': timing?['hour'] ?? 18,
+        'minute': timing?['minute'] ?? 0,
+        'learning': rampHint,
+        'warmup': warmupNote,
+        'exercises': [
+          for (final slot in slots) {...catalog[slot['id']]!, ...slot},
+        ],
+      });
+    }
+    if (data.find('settings') == null) {
+      await put('settings', {
+        'id': 'settings',
+        'theme': 'system',
+        'zone': 'Asia/Riyadh',
+        'startDate': today,
+        'reminders': false,
+        'notifications': false,
+      });
+    }
+    if (data.profile.containsKey('targetGrams') &&
+        data.profile['targetGrams'] == null) {
+      await change('profile', (p) => p['targetGrams'] = 75000);
+    }
+    await change('settings', (s) {
+      s['activeTemplate'] = pplTemplate;
+      s['pplStart'] = today;
+      s.remove('scheduledThrough');
+    });
+    await put('trainingTemplate', {
+      'id': 'training_$pplTemplate',
+      'templateId': pplTemplate,
+      'appliedAt': now.millisecondsSinceEpoch,
+      'days': pplDays.map((d) => d['id']).toList(),
+    });
+    await ensureSchedules();
+    final after = await read();
+    for (final appointment
+        in after.of('schedule').where((p) => p['templateId'] == pplTemplate)) {
+      final prior = appointments
+          .where((a) => a['date'] == appointment['date'])
+          .firstOrNull;
+      if (prior == null) continue;
+      final d = after.find(appointment['dayId']);
+      final saved = preferences
+          .where((r) => (r['days'] as List).contains(d?['weekday']))
+          .firstOrNull;
+      if (linked.contains(prior['id'])) {
+        await put('schedule', {...appointment, 'planArchived': true});
+      } else if (saved == null ||
+          prior['hour'] != data.find(prior['dayId'])?['hour'] ||
+          prior['minute'] != data.find(prior['dayId'])?['minute']) {
+        await put('schedule', {
+          ...appointment,
+          'hour': prior['hour'],
+          'minute': prior['minute'],
+        });
+      }
+    }
+  });
+
+  Future<void> upgradeMachinePlan() => db.transaction(() async {
+    if (await _exists('training_$machineTemplate')) return;
+    final data = await read();
     final now = data.now();
     final until = dateKey(now.add(const Duration(days: 14)));
     final exercises = machineExercises();
@@ -319,7 +497,7 @@ class Repository {
   void notifyExternalChange() =>
       db.notifyUpdates({TableUpdate.onTable(db.records)});
   Future<void> _seedBase() => db.transaction(() async {
-    if ((await db.select(db.records).get()).isNotEmpty) return;
+    if ((await (db.select(db.records)..limit(1)).get()).isNotEmpty) return;
     final ex = seedExercises();
     await put('profile', {
       'id': 'profile',
@@ -335,7 +513,7 @@ class Repository {
       'id': 'settings',
       'theme': 'dark',
       'zone': 'Asia/Riyadh',
-      if (Platform.isIOS) 'zoneMode': 'device',
+      'zoneMode': 'fixed',
       'startDate': dateKey(tz.TZDateTime.now(tz.getLocation('Asia/Riyadh'))),
       'onboarded': false,
       'sound': true,
@@ -354,7 +532,11 @@ class Repository {
   Future<void> ensureSchedules() => db.transaction(() async {
     final data = await read();
     final now = data.now();
-    final start = DateTime.parse(data.settings['startDate'] as String);
+    var start = DateTime.parse(data.settings['startDate'] as String);
+    final rollout = DateTime.tryParse(
+      data.settings['pplStart'] as String? ?? '',
+    );
+    if (rollout != null && start.isBefore(rollout)) start = rollout;
     var cursor = data.settings['scheduledThrough'] == null
         ? DateTime(start.year, start.month, start.day)
         : DateTime.parse(data.settings['scheduledThrough'] as String)
@@ -380,6 +562,7 @@ class Repository {
           await put('schedule', {
             'id': id,
             'dayId': day['id'],
+            'templateId': day['templateId'],
             'name': day['name'],
             'originalDate': dateKey(cursor),
             'date': dateKey(cursor),
@@ -398,75 +581,142 @@ class Repository {
       await change('settings', (s) => s['scheduledThrough'] = dateKey(end));
     }
   });
-  Future<String> start(Json day, {String? scheduleId, DateTime? pastDate}) =>
+  Future<String> start(
+    Json day, {
+    String? scheduleId,
+    DateTime? pastDate,
+  }) => db.transaction(() async {
+    final data = await read();
+    if (data.current != null) return data.current!['id'] as String;
+    if (scheduleId != null &&
+        data.sessions.any(
+          (s) => s['scheduleId'] == scheduleId && s['status'] != 'cancelled',
+        )) {
+      throw StateError('هذا الموعد مرتبط بحصة محفوظة بالفعل.');
+    }
+    final now = pastDate ?? data.now();
+    final latestDay = data.find(day['id'] as String);
+    final actualDay =
+        pastDate == null &&
+            latestDay != null &&
+            (latestDay['version'] as int? ?? 0) > (day['version'] as int? ?? 0)
+        ? latestDay
+        : day;
+    final time = await clock();
+    final id = ids.v4();
+    final caution = data.caution;
+    final exercises = maps(actualDay['exercises']).map((e) {
+      if (pastDate == null) {
+        e['targetSets'] = trainingSets(e, data.settings, now, caution: caution);
+      }
+      final ex = data.forEquipment(e);
+      final plan = data.find(loadPlanId(ex));
+      final guide = pastDate == null
+          ? loadGuidance(ex, data.sessions, plan: plan, now: now)
+          : const LoadGuide(
+              'manual',
+              'تسجيل سابق',
+              'سجل الأداء الفعلي دون تعبئة حمل مقترح.',
+            );
+      if (plan?['stepGrams'] != null) ex['stepGrams'] = plan!['stepGrams'];
+      ex['sets'] = List.generate(
+        e['optional'] == true && e['enabled'] != true
+            ? 0
+            : e['targetSets'] as int,
+        (_) => {
+          ...newSet(),
+          if (guide.startingGrams != null) ...{
+            'grams': guide.startingGrams,
+            'status': 'draft',
+          },
+        },
+      );
+      return ex;
+    }).toList();
+    await put('session', {
+      'id': id,
+      'dayId': actualDay['id'],
+      'name': actualDay['name'],
+      'planVersion': actualDay['version'],
+      'templateId': actualDay['templateId'],
+      'warmup': actualDay['warmup'],
+      'learning': actualDay['learning'],
+      'scheduleId': scheduleId,
+      'status': 'running',
+      'startedAt': now.millisecondsSinceEpoch,
+      'resumedAt': time['wallMs'],
+      'resumedMono': time['monoMs'],
+      'bootMs': time['bootMs'],
+      'elapsedMs': 0,
+      'zone': data.settings['zone'],
+      'localDate': dateKey(now),
+      'exercises': exercises,
+      'manual': pastDate != null,
+    });
+    return id;
+  });
+  Future<void> moveDay(String id, String name, int weekday) =>
       db.transaction(() async {
         final data = await read();
-        if (data.current != null) return data.current!['id'] as String;
-        if (scheduleId != null &&
-            data.sessions.any(
-              (s) =>
-                  s['scheduleId'] == scheduleId && s['status'] != 'cancelled',
-            )) {
-          throw StateError('هذا الموعد مرتبط بحصة محفوظة بالفعل.');
+        final origin = await get(id);
+        final before = origin['weekday'] as int;
+        if (weekday == recoveryWeekday && origin['templateId'] == pplTemplate) {
+          throw StateError('السبت مخصص للراحة.');
         }
-        final now = pastDate ?? data.now();
-        final latestDay = data.find(day['id'] as String);
-        final actualDay =
-            pastDate == null &&
-                latestDay != null &&
-                (latestDay['version'] as int? ?? 0) >
-                    (day['version'] as int? ?? 0)
-            ? latestDay
-            : day;
-        final time = await clock();
-        final id = ids.v4();
-        final exercises = maps(actualDay['exercises']).map((e) {
-          final ex = data.forEquipment(e);
-          final plan = data.find(loadPlanId(ex));
-          final guide = pastDate == null
-              ? loadGuidance(ex, data.sessions, plan: plan, now: now)
-              : const LoadGuide(
-                  'manual',
-                  'تسجيل سابق',
-                  'سجل الأداء الفعلي دون تعبئة حمل مقترح.',
-                );
-          if (plan?['stepGrams'] != null) ex['stepGrams'] = plan!['stepGrams'];
-          ex['sets'] = List.generate(
-            e['optional'] == true && e['enabled'] != true
-                ? 0
-                : e['targetSets'] as int,
-            (_) => {
-              ...newSet(),
-              if (guide.startingGrams != null) ...{
-                'grams': guide.startingGrams,
-                'status': 'draft',
-              },
-            },
-          );
-          return ex;
-        }).toList();
-        await put('session', {
-          'id': id,
-          'dayId': actualDay['id'],
-          'name': actualDay['name'],
-          'planVersion': actualDay['version'],
-          'templateId': actualDay['templateId'],
-          'warmup': actualDay['warmup'],
-          'learning': actualDay['learning'],
-          'scheduleId': scheduleId,
-          'status': 'running',
-          'startedAt': now.millisecondsSinceEpoch,
-          'resumedAt': time['wallMs'],
-          'resumedMono': time['monoMs'],
-          'bootMs': time['bootMs'],
-          'elapsedMs': 0,
-          'zone': data.settings['zone'],
-          'localDate': dateKey(now),
-          'exercises': exercises,
-          'manual': pastDate != null,
-        });
-        return id;
+        final today = dateKey(data.now());
+        final occupied = data.sessions.map((s) => s['scheduleId']).toSet();
+        for (final d in data.days.where(
+          (d) =>
+              d['id'] == id || (weekday != before && d['weekday'] == weekday),
+        )) {
+          final target = d['id'] == id ? weekday : before;
+          final nextName = d['id'] == id ? name : d['name'];
+          final version = (d['version'] as int) + 1;
+          await put('day', {
+            ...d,
+            'weekday': target,
+            'name': nextName,
+            'version': version,
+          });
+          for (final p
+              in data
+                  .of('schedule')
+                  .where(
+                    (p) =>
+                        p['dayId'] == d['id'] &&
+                        !occupied.contains(p['id']) &&
+                        (p['date'] as String).compareTo(today) >= 0,
+                  )) {
+            final original = DateTime.parse(p['date']);
+            final start = weekStart(original);
+            final moved = target == d['weekday'] || p['moved'] == true
+                ? original
+                : DateTime(
+                    start.year,
+                    start.month,
+                    start.day + weekOffset(target),
+                  );
+            await put('schedule', {
+              ...p,
+              'name': nextName,
+              'planVersion': version,
+              if (dateKey(moved).compareTo(today) >= 0) 'date': dateKey(moved),
+            });
+          }
+        }
       });
+  Future<void> extraRest(String appointmentId) => db.transaction(() async {
+    final d = await read();
+    if (d.sessions.any((s) => s['scheduleId'] == appointmentId)) {
+      throw StateError('هذا الموعد مرتبط بحصة محفوظة.');
+    }
+    final p = await get(appointmentId);
+    await put('schedule', {...p, 'status': 'skipped'});
+    if (p['date'] == dateKey(d.now())) {
+      await editDaily(p['date'], (day) => day['recovery'] = true);
+    }
+  });
+
   Future<void> setOptional(
     String sessionId,
     String exerciseId,
@@ -490,8 +740,9 @@ class Repository {
   Future<void> replaceExercise(
     String sessionId,
     String originalId,
-    String replacementId,
-  ) => db.transaction(() async {
+    String replacementId, {
+    bool permanent = false,
+  }) => db.transaction(() async {
     final data = await read(), session = await get(sessionId);
     if (session['status'] != 'running') throw StateError('استأنف الحصة أولًا.');
     final list = maps(session['exercises']);
@@ -501,7 +752,15 @@ class Repository {
     if (maps(original['sets']).any(
       (s) =>
           hasConfirmed(s) ||
-          ['value', 'right', 'left', 'rir'].any((f) => s[f] != null) ||
+          strained(s) ||
+          (s['effort'] ?? '') != '' ||
+          [
+            'value',
+            'right',
+            'left',
+            'leftGrams',
+            'rir',
+          ].any((f) => s[f] != null) ||
           (s['raw_grams'] as String? ?? '').isNotEmpty ||
           (s['note'] as String? ?? '').isNotEmpty,
     )) {
@@ -516,23 +775,25 @@ class Repository {
     if (base == null || base['_kind'] != 'exercise') {
       throw StateError('البديل غير متاح.');
     }
-    final replacement = data.forEquipment(base);
-    for (final key in [
-      'targetSets',
-      'min',
-      'max',
-      'rest',
-      'optional',
-      'enabled',
-    ]) {
-      if (original.containsKey(key)) replacement[key] = original[key];
+    if (permanent) {
+      final day = await get(session['dayId']);
+      final planned = maps(day['exercises']);
+      final pos = planned.indexWhere(
+        (e) => (e['slotId'] ?? e['id']) == (original['slotId'] ?? originalId),
+      );
+      if (day['planArchived'] == true ||
+          pos < 0 ||
+          planned.any((e) => e['id'] == replacementId)) {
+        throw StateError('تغيّر موضع التمرين أو أن البديل موجود في الخطة.');
+      }
+      planned[pos] = alternative(planned[pos], base);
+      await put('day', {
+        ...day,
+        'exercises': planned,
+        'version': (day['version'] as int) + 1,
+      });
     }
-    replacement['slotId'] = original['slotId'] ?? originalId;
-    replacement['alternatives'] = <String>[
-      ...List<String>.from(base['alternatives'] as List? ?? []),
-      ...List<String>.from(original['alternatives'] as List? ?? []),
-      originalId,
-    ].where((id) => id != replacementId).toSet().toList();
+    final replacement = data.forEquipment(alternative(original, base));
     replacement['replacesId'] = originalId;
     replacement['replacesName'] = original['name'];
     replacement['plannedGrams'] = null;
@@ -566,12 +827,12 @@ class Repository {
       set['type'] == 'work' &&
       ['planned', 'draft'].contains(set['status']) &&
       !hasConfirmed(set) &&
-      ['value', 'right', 'left', 'rir', 'effort', 'note'].every(
+      ['value', 'right', 'left', 'leftGrams', 'rir', 'effort', 'note'].every(
         (k) =>
             (set[k] == null || set[k] == '') &&
             (set['raw_$k'] as String? ?? '').isEmpty,
       ) &&
-      set['pain'] != true &&
+      !strained(set) &&
       (set['raw_grams'] as String? ?? '').isEmpty;
 
   Future<int> saveLoad(
@@ -728,7 +989,12 @@ class Repository {
     final sides = confirmedSides(set).toSet();
     if (!complete && patch.isEmpty) sides.clear();
     if (patch.containsKey('grams') && patch['grams'] != set['grams']) {
-      sides.clear();
+      sides.remove('right');
+      if (set['leftGrams'] == null) sides.remove('left');
+    }
+    if (patch.containsKey('leftGrams') &&
+        patch['leftGrams'] != set['leftGrams']) {
+      sides.remove('left');
     }
     for (final side in ['right', 'left']) {
       if (patch.containsKey(side) && patch[side] != set[side]) {

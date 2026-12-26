@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../app/providers.dart';
 import '../core/model.dart';
+import '../features/progress/training_stats.dart';
 import '../data/repository.dart';
 import 'common.dart';
 import 'consistency.dart';
@@ -89,12 +90,14 @@ class _ProgressState extends ConsumerState<ProgressScreen> {
         data.of('measurement').where((r) => r['type'] == type).toList()..sort(
           (a, b) => (a['date'] as String).compareTo(b['date'] as String),
         );
+    final here = data.now(),
+        since = fromPeriod(here, range),
+        todayKey = dateKey(here);
     final rows = measurements
         .where(
           (r) =>
-              range == 0 ||
-              DateTime.parse(r['date'] as String)
-                  .isAfter(data.now().subtract(Duration(days: range))),
+              (r['date'] as String).compareTo(since) >= 0 &&
+              (r['date'] as String).compareTo(todayKey) <= 0,
         )
         .toList();
     final weekly = <String, List<num>>{};
@@ -122,6 +125,12 @@ class _ProgressState extends ConsumerState<ProgressScreen> {
       children: [
         if (data.of('photo').isEmpty)
           const EditorialBanner('progress', height: 136),
+        ListTile(
+          leading: const Icon(Icons.insights_rounded, color: Color(0xff9671d7)),
+          title: const Text('تقرير التدريب'),
+          subtitle: const Text('المقارنات والأرقام الشخصية وسجل التمارين'),
+          onTap: () => context.push('/training-report'),
+        ),
         ConsistencyCard(data: data),
         CupertinoSlidingSegmentedControl<bool>(
           groupValue: showPhotos,

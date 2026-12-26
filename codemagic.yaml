@@ -65,10 +65,10 @@ workflows:
           set -euo pipefail
           python3 tool/ios_ipa.py verify
           cd build/ios/ipa
-          shasum -a 256 -c Tamareeni-2.8.0-iOS-Unsigned.ipa.sha256
+          shasum -a 256 -c Tamareeni-3.0.0-iOS-Unsigned.ipa.sha256
           ls -lh
     artifacts:
-      - build/ios/ipa/Tamareeni-2.8.0-iOS-Unsigned.ipa
-      - build/ios/ipa/Tamareeni-2.8.0-iOS-Unsigned.ipa.sha256
+      - build/ios/ipa/Tamareeni-3.0.0-iOS-Unsigned.ipa
+      - build/ios/ipa/Tamareeni-3.0.0-iOS-Unsigned.ipa.sha256
       - build/ios/ipa/verification.json
       - ios/Podfile.lock

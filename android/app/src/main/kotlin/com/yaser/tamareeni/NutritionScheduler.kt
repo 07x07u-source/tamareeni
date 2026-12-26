@@ -42,7 +42,7 @@ object NutritionScheduler {
         val group=if(row.has("groupKey")&&!row.isNull("groupKey")) row.getString("groupKey") else if(row.has("occurrenceId")&&!row.isNull("occurrenceId")) row.getString("occurrenceId") else null
         val values=ContentValues().apply {
             put("id",row.getString("id"));put("kind",kind);put("status",row.optString("status",""));put("payload",row.toString())
-            put("updated",System.currentTimeMillis());put("deleted",if(deleted)1 else 0);put("group_key",group);put("date_key",row.optString("localDate",null))
+            put("updated",System.currentTimeMillis());put("deleted",if(deleted)1 else 0);put("group_key",group);if(row.isNull("localDate")) putNull("date_key") else put("date_key",row.getString("localDate"))
             if(db.version>=4) put("archive_files",ArchiveAccess.references(db,row))
         }
         // Android 8's system SQLite predates ON CONFLICT ... DO UPDATE.
@@ -104,7 +104,8 @@ object NutritionScheduler {
             if(settings.optString("zone")!=zone) {settings.put("zone",zone);put(db,"nutrition_settings",settings)}
             val today=Instant.ofEpochMilli(now).atZone(ZoneId.of(zone)).toLocalDate()
             val workoutSettings=get(db,"settings") ?: JSONObject()
-            val appointments=rows(db,"schedule");val days=rows(db,"day")
+            val appointments = rows(db,"schedule").filterNot { it.optBoolean("planArchived") }
+            val days = rows(db,"day").filterNot { it.optBoolean("planArchived") }
             val slots=listOf("breakfast","home_shake","lunch","fruit_snack","dinner")
             db.beginTransaction()
             try {

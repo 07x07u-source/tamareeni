@@ -9,6 +9,9 @@ import '../app/providers.dart';
 import '../core/model.dart';
 import '../data/repository.dart';
 import '../data/seed.dart';
+import '../features/video/machine_media.dart';
+import '../data/ppl_plan.dart';
+import '../features/progress/training_stats.dart';
 import '../data/machine_plan.dart';
 import 'equipment.dart';
 import 'common.dart';
@@ -46,6 +49,11 @@ Future<Json?> selectExercise(
               e['english'] as String,
               textDirection: TextDirection.ltr,
               textAlign: TextAlign.right,
+            ),
+            trailing: IconButton(
+              icon: const Icon(Icons.play_circle_outline),
+              tooltip: 'شرح البديل',
+              onPressed: () => showExerciseDemo(c, e),
             ),
             onTap: () => Navigator.pop(c, copy(e)),
           ),
@@ -175,11 +183,26 @@ class PlansScreen extends ConsumerWidget {
         TrainingDayGrid(
           days: data.days
             ..sort(
-              (a, b) => ((a['weekday'] as int) % 7).compareTo(
-                (b['weekday'] as int) % 7,
-              ),
+              (a, b) =>
+                  weekOffset(a['weekday'] as int)
+                      .compareTo(weekOffset(b['weekday'] as int)),
             ),
           onSelected: (day) => context.push('/day/${day['id']}'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.bedtime_outlined),
+          title: const Text('السبت · راحة واستشفاء'),
+          onTap: () => context.push('/recovery'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.tune),
+          title: const Text('التدرج للمبتدئين'),
+          subtitle: Text(
+            data.settings['ramp'] == true
+                ? 'الأسبوع ${rampWeek(data.settings, data.now())}'
+                : 'اختياري · ابدأ بمجموعة واحدة',
+          ),
+          onTap: () => context.push('/ramp'),
         ),
         ListTile(
           title: const Text('مكتبة التمارين'),
@@ -234,6 +257,9 @@ class DayScreen extends ConsumerWidget {
     final exercises = maps(day['exercises']);
     Future<void> save(List<Json> list) async {
       await ref.read(repositoryProvider).change(id, (d) {
+        for (final e in list) {
+          e['slotId'] ??= ids.v4();
+        }
         d['exercises'] = list;
         d['version'] = (d['version'] as int) + 1;
       });
@@ -257,36 +283,18 @@ class DayScreen extends ConsumerWidget {
                 'weekday',
                 'اليوم الأسبوعي',
                 initial: '${day['weekday']}',
-                options: {for (final i in sundayFirst) '$i': weekdays[i]},
+                options: {
+                  for (final i in trainingWeek)
+                    if (i != recoveryWeekday ||
+                        day['templateId'] != pplTemplate)
+                      '$i': weekdays[i],
+                },
               ),
             ]);
             if (v == null) return;
-            await ref.read(repositoryProvider).change(id, (d) {
-              d['name'] = v['name'];
-              d['weekday'] = int.parse(v['weekday'] as String);
-              d['version'] = (d['version'] as int) + 1;
-            });
-            // Move unexecuted future appointments, retaining IDs and original commitment dates.
-            final today = dateKey(data.now());
-            for (final p
-                in data
-                    .of('schedule')
-                    .where(
-                      (p) =>
-                          p['dayId'] == id &&
-                          (p['date'] as String).compareTo(today) >= 0 &&
-                          !data.sessions.any((s) => s['scheduleId'] == p['id']),
-                    )) {
-              final old = DateTime.parse(p['date'] as String);
-              final base = weekStart(old);
-              final shift = int.parse(v['weekday'] as String) % 7;
-              final moved = DateTime(base.year, base.month, base.day + shift);
-              if (moved.isBefore(DateTime.parse(today))) continue;
-              await ref.read(repositoryProvider).change(p['id'] as String, (r) {
-                r['date'] = dateKey(moved);
-                r['name'] = v['name'];
-              });
-            }
+            await ref
+                .read(repositoryProvider)
+                .moveDay(id, v['name'], int.parse(v['weekday']));
           }),
         ),
       ],
@@ -369,7 +377,7 @@ class DayScreen extends ConsumerWidget {
                                 'التمرين موجود في اليوم.',
                               );
                             }
-                            exercises[i] = replacement;
+                            exercises[i] = alternative(e, replacement);
                             await save(exercises);
                           }
                         }
@@ -418,7 +426,7 @@ class DayScreen extends ConsumerWidget {
                       await save(exercises);
                     }),
                   ),
-                Text('راحة ${e['rest']} ثانية · ${basisNames[e['load']]}'),
+                Text('راحة ${restText(e)} ثانية · ${basisNames[e['load']]}'),
                 if (old.isNotEmpty)
                   Text(
                     'آخر أداء: ${performance(old.last, e)}',
@@ -716,12 +724,12 @@ class _ExerciseState extends ConsumerState<ExerciseScreen> {
           (planned.isNotEmpty ? planned.first['stepGrams'] : base['stepGrams']),
     };
     final now = data.now();
+    final here = now, since = fromPeriod(here, range), todayKey = dateKey(here);
     final filtered = scoped
         .where(
           (r) =>
-              range == 0 ||
-              DateTime.parse(r['date'] as String)
-                  .isAfter(now.subtract(Duration(days: range))),
+              (r['date'] as String).compareTo(since) >= 0 &&
+              (r['date'] as String).compareTo(todayKey) <= 0,
         )
         .toList();
     final maxLoad = scoped
@@ -729,9 +737,7 @@ class _ExerciseState extends ConsumerState<ExerciseScreen> {
         .fold<Json?>(
           null,
           (best, s) =>
-              best == null || (s['grams'] as int) > (best['grams'] as int)
-              ? s
-              : best,
+              best == null || topWeight(s)! > topWeight(best)! ? s : best,
         );
     final totals = <String, Json>{};
     for (final row in filtered) {
@@ -751,7 +757,14 @@ class _ExerciseState extends ConsumerState<ExerciseScreen> {
     }
     final bestAtLast = scoped.isEmpty
         ? <Json>[]
-        : scoped.where((r) => r['grams'] == scoped.last['grams']).toList();
+        : scoped
+              .where(
+                (r) =>
+                    r['grams'] == scoped.last['grams'] &&
+                    (r['leftGrams'] ?? r['grams']) ==
+                        (scoped.last['leftGrams'] ?? scoped.last['grams']),
+              )
+              .toList();
     String best(String field, List<Json> rows) {
       final values = rows
           .where((r) => r[field] != null)
@@ -826,7 +839,30 @@ class _ExerciseState extends ConsumerState<ExerciseScreen> {
           onSelectionChanged: (s) => setState(() => tab = s.first),
         ),
         if (tab == 0) ...[
-          EquipmentSummary(ex),
+          if (ex['templateId'] == pplTemplate &&
+              !machinePhotoIds.contains(ex['id'])) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(15),
+                  child: SizedBox.square(
+                    dimension: MediaQuery.textScalerOf(context).scale(14) > 20
+                        ? 60
+                        : 86,
+                    child: ExercisePoster(ex['id']),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: EquipmentSummary(ex, load: false)),
+              ],
+            ),
+            Text(
+              'تسجيل الوزن: ${loadHelp(ex)}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ] else
+            EquipmentSummary(ex),
           if (maps(ex['equipment']).isNotEmpty)
             Wrap(
               spacing: 8,
@@ -841,6 +877,18 @@ class _ExerciseState extends ConsumerState<ExerciseScreen> {
               ],
             ),
           ExercisePlayer(exercise: ex),
+          if (ex['templateId'] == pplTemplate &&
+              machinePhotoIds.contains(ex['id']))
+            LocalMovementPhotos(ex),
+          Text(
+            '${['hack_squat_machine', 'smith_machine_bench_press', 'incline_smith_machine_bench_press', 'seated_smith_machine_shoulder_press'].contains(ex['id']) ? 'متوسط · تعلّم الأقفال مع المدرب' : 'مبتدئ'}  ·  ${(ex['primary'] as List).map((k) => muscles[k] ?? k).join('، ')}',
+          ),
+          Text('${ex['setup']}\n${ex['steps']}'),
+          TextButton.icon(
+            icon: const Icon(Icons.accessibility_new),
+            label: const Text('العضلات المباشرة والمساعدة'),
+            onPressed: () => context.push('/muscles?exercise=${ex['id']}'),
+          ),
           Row(
             children: [
               Expanded(
@@ -849,7 +897,7 @@ class _ExerciseState extends ConsumerState<ExerciseScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
-              Text('راحة ${ex['rest']} ث'),
+              Text('راحة ${restText(ex)} ث'),
             ],
           ),
           DetailFold(
@@ -870,7 +918,7 @@ class _ExerciseState extends ConsumerState<ExerciseScreen> {
               Text('الأداة: ${ex['tool']}'),
               Text(ex['loadExample'] as String? ?? loadHelp(ex)),
               if (ex['sourceNote'] != null) Text(ex['sourceNote'] as String),
-              const Text(learningNote),
+              Text(ex['templateId'] == pplTemplate ? rampHint : learningNote),
               if ((ex['secondary'] as List).isNotEmpty)
                 Text(
                   'عضلات مساعدة: ${(ex['secondary'] as List).map((m) => muscles[m] ?? m).join('، ')}',
@@ -969,7 +1017,9 @@ class _ExerciseState extends ConsumerState<ExerciseScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('آخر أداء: ${performance(scoped.last, actual)}'),
+                  Text(
+                    'آخر أداء · ${displayDate(scoped.last['date'])} · ${performance(scoped.last, actual)}',
+                  ),
                   if (actual['mode'] == 'separate')
                     Text(
                       'أفضل ${actual['unit'] == 'seconds' ? 'زمن' : 'عدات'}: يمين ${best('right', bestAtLast)} / يسار ${best('left', bestAtLast)} عند الحمل الأخير نفسه.',
@@ -1003,6 +1053,15 @@ class _ExerciseState extends ConsumerState<ExerciseScreen> {
                   : (r['value'] as num? ?? r['right'] as num? ?? 0).toDouble(),
               onTap: (r) => context.push('/session/${r['sessionId']}'),
             ),
+            if (actual['mode'] == 'separate' &&
+                hasLoad(actual) &&
+                filtered.any((r) => r['leftGrams'] != null))
+              HistoryChart(
+                rows: filtered.where((r) => r['left'] != null).toList(),
+                unit: 'كجم · يسار',
+                value: (r) => ((r['leftGrams'] ?? r['grams']) as num) / 1000,
+                onTap: (r) => context.push('/session/${r['sessionId']}'),
+              ),
             if (actual['mode'] == 'separate')
               HistoryChart(
                 rows: filtered.where((r) => r['left'] != null).toList(),
@@ -1219,7 +1278,8 @@ class HistoryChart extends StatelessWidget {
 }
 
 class MusclesScreen extends ConsumerStatefulWidget {
-  const MusclesScreen({super.key});
+  final String? exercise;
+  const MusclesScreen({super.key, this.exercise});
   @override
   ConsumerState<MusclesScreen> createState() => _MusclesState();
 }
@@ -1229,6 +1289,13 @@ class _MusclesState extends ConsumerState<MusclesScreen> {
   bool back = false;
   @override
   Widget build(BuildContext context) => dataView(ref, (data) {
+    final focus = widget.exercise == null ? null : data.find(widget.exercise!);
+    final stats = TrainingStats(
+      data,
+      dateKey(weekStart(data.now())),
+      dateKey(data.now()),
+      includeCurrent: true,
+    );
     final exercises = data
         .of('exercise')
         .where(
@@ -1237,28 +1304,19 @@ class _MusclesState extends ConsumerState<MusclesScreen> {
               (e['secondary'] as List).contains(selected),
         )
         .toList();
-    var direct = 0, assist = 0;
-    String? last;
-    for (final s in data.sessions.where((s) => s['status'] != 'cancelled')) {
-      for (final e in maps(s['exercises'])) {
-        final count = maps(e['sets']).where(isWork).length;
-        if (count == 0) continue;
-        if ((e['primary'] as List).contains(selected)) {
-          direct += count;
-          last = s['localDate'] as String;
-        }
-        if ((e['secondary'] as List).contains(selected)) {
-          assist += count;
-          last = s['localDate'] as String;
-        }
-      }
-    }
+    final direct = stats.direct[selected] ?? 0,
+        assist = stats.indirect[selected] ?? 0,
+        last = stats.last[selected];
     final inPlan = data.days
         .expand((d) => maps(d['exercises']))
         .any((e) => (e['primary'] as List).contains(selected));
     return PageList(
       title: 'خريطة العضلات',
       children: [
+        if (focus != null)
+          Text(
+            '${focus['name']} · اللون الأساسي للاستهداف المباشر، والأزرق للمساعدة.',
+          ),
         SegmentedButton<bool>(
           segments: const [
             ButtonSegment(value: false, label: Text('أمام')),
@@ -1288,6 +1346,8 @@ class _MusclesState extends ConsumerState<MusclesScreen> {
                     back,
                     selected,
                     Theme.of(context).colorScheme.primary,
+                    primary: List<String>.from(focus?['primary'] ?? []),
+                    secondary: List<String>.from(focus?['secondary'] ?? []),
                   ),
                 ),
               ),
@@ -1312,7 +1372,10 @@ class _MusclesState extends ConsumerState<MusclesScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('مجموعات مباشرة: $direct'),
+              Text('مجموعات مباشرة هذا الأسبوع · $direct'),
+              Text(
+                'دون مجموعات هذا الأسبوع · ${muscles.keys.where((k) => stats.direct[k] == 0 && stats.indirect[k] == 0).map((k) => muscles[k]).join('، ')}',
+              ),
               Text('مشاركة مساعدة: $assist'),
               Text(
                 'آخر حصة: ${last == null ? 'لا توجد بيانات بعد' : displayDate(last)}',
@@ -1349,7 +1412,14 @@ class MusclePainter extends CustomPainter {
   final bool back;
   final String selected;
   final Color color;
-  MusclePainter(this.back, this.selected, this.color);
+  final List<String> primary, secondary;
+  MusclePainter(
+    this.back,
+    this.selected,
+    this.color, {
+    this.primary = const [],
+    this.secondary = const [],
+  });
   static List<Json> regions(bool back) {
     final list = <Json>[];
     void add(String id, double x, double y, double w, double h) {
@@ -1361,6 +1431,7 @@ class MusclePainter extends CustomPainter {
     add('calves', 112, 380, 28, 85);
     add('calves', 160, 380, 28, 85);
     if (back) {
+      add('rotator_cuff', 106, 123, 19, 16);
       add('rear_delts', 84, 98, 30, 32);
       add('rear_delts', 186, 98, 30, 32);
       add('traps', 125, 82, 50, 50);
@@ -1384,7 +1455,8 @@ class MusclePainter extends CustomPainter {
       add('abs', 131, 167, 38, 67);
       add('obliques', 110, 174, 18, 62);
       add('obliques', 172, 174, 18, 62);
-      add('quads', 107, 275, 36, 99);
+      add('adductors', 141, 279, 18, 59);
+      add('quads', 107, 275, 34, 99);
       add('quads', 157, 275, 36, 99);
     }
     return list;
@@ -1433,7 +1505,22 @@ class MusclePainter extends CustomPainter {
           const Radius.circular(8),
         ),
         Paint()
-          ..color = region['id'] == selected ? color : const Color(0xFF808577),
+          ..color =
+              primary.contains(region['id']) ||
+                  (primary.isEmpty && region['id'] == selected)
+              ? color
+              : secondary.contains(region['id'])
+              ? Colors.blueAccent
+              : const Color(0xFF808577),
+      );
+    }
+    for (final r in regions(back).where((r) => r['id'] == selected)) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(r['rect'] as Rect, const Radius.circular(8)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = Colors.white,
       );
     }
     canvas.restore();
@@ -1441,7 +1528,11 @@ class MusclePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant MusclePainter old) =>
-      old.back != back || old.selected != selected || old.color != color;
+      old.primary != primary ||
+      old.secondary != secondary ||
+      old.back != back ||
+      old.selected != selected ||
+      old.color != color;
 }
 
 double mappableInterval(List<FlSpot> spots) {

@@ -76,7 +76,10 @@ void main() {
         final grid = tester.widget<TrainingDayGrid>(
           find.byType(TrainingDayGrid),
         );
-        expect(grid.days.map((d) => d['weekday']), orderedEquals([1, 3, 5, 6]));
+        expect(
+          grid.days.map((d) => d['weekday']),
+          orderedEquals([7, 1, 2, 3, 4, 5]),
+        );
         expect(
           Directionality.of(tester.element(find.byType(TrainingDayGrid))),
           TextDirection.rtl,
@@ -114,7 +117,7 @@ void main() {
             image.dispose();
           });
         }
-        final legs = find.text('يوم الأرجل');
+        final legs = find.text('PUSH A');
         await tester.ensureVisible(legs);
         await tester.pumpAndSettle();
         await tester.tap(legs);

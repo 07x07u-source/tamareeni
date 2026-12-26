@@ -10,6 +10,8 @@ import '../core/load_guide.dart';
 import '../core/model.dart';
 import '../data/repository.dart';
 import 'common.dart';
+import '../features/progress/training_stats.dart';
+import 'ppl.dart';
 import 'gym.dart';
 import 'home.dart';
 import 'load_guidance.dart';
@@ -30,10 +32,65 @@ class _SessionState extends ConsumerState<SessionScreen> {
   int remaining = 0;
   bool editing = false;
   int exerciseIndex = 0;
+  bool restored = false;
+  bool ticking = false;
+  Future<void> swap(Json ex, AppData data) async {
+    final repo = ref.read(repositoryProvider);
+    final choice = await selectExercise(
+      context,
+      data,
+      only: List<String>.from(ex['alternatives']),
+    );
+    if (choice == null || !mounted) return;
+    final permanent = await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(choice['name']),
+              subtitle: const Text(
+                'سيبدأ البديل دون نقل أوزان التمرين الأصلي.',
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.swap_horiz),
+              title: const Text('استبدال لهذه الحصة فقط'),
+              onTap: () => Navigator.pop(c, false),
+            ),
+            ListTile(
+              leading: const Icon(Icons.event_repeat),
+              title: const Text('استبدال دائم في الخطة'),
+              onTap: () => Navigator.pop(c, true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (permanent != null) {
+      await repo.replaceExercise(
+        widget.id,
+        ex['id'],
+        choice['id'],
+        permanent: permanent,
+      );
+    }
+  }
+
   final scroll = ScrollController();
   Json? currentClock;
   void moveExercise(int index) {
     setState(() => exerciseIndex = index);
+    unawaited(
+      guard(
+        context,
+        () => ref.read(repositoryProvider).change(widget.id, (s) {
+          if (active(s)) s['exerciseIndex'] = index;
+        }),
+      ),
+    );
     HapticFeedback.selectionClick();
     if (!scroll.hasClients) return;
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -55,13 +112,27 @@ class _SessionState extends ConsumerState<SessionScreen> {
   }
 
   Future<void> tick() async {
-    final clock = await ref.read(bridgeProvider).clock();
-    final left = await ref.read(restProvider).remaining();
-    if (mounted) {
-      setState(() {
-        remaining = left;
-        currentClock = clock;
-      });
+    if (ticking || !mounted) return;
+    ticking = true;
+    try {
+      final bridge = ref.read(bridgeProvider), service = ref.read(restProvider);
+      final clock = await bridge.clock();
+      final left = await service.remaining();
+      if (mounted && remaining > 0 && left == 0) {
+        final current = ref.read(dataProvider).asData?.value;
+        if (current?.find('timer')?['status'] == 'running' &&
+            current?.settings['vibration'] != false) {
+          HapticFeedback.heavyImpact();
+        }
+      }
+      if (mounted) {
+        setState(() {
+          remaining = left;
+          currentClock = clock;
+        });
+      }
+    } finally {
+      ticking = false;
     }
   }
 
@@ -81,6 +152,18 @@ class _SessionState extends ConsumerState<SessionScreen> {
     final ongoing = active(session);
     final canEdit = (ongoing && session['status'] == 'running') || editing;
     final exercises = maps(session['exercises']);
+    if (!restored) {
+      exerciseIndex = (session['exerciseIndex'] as int? ?? 0).clamp(
+        0,
+        exercises.isEmpty ? 0 : exercises.length - 1,
+      );
+      restored = true;
+    }
+    final timerPaused = data.find('timer')?['status'] == 'paused';
+    final finished = exercises.where((e) {
+      final work = maps(e['sets']).where((v) => v['type'] == 'work');
+      return work.isNotEmpty && work.every((v) => v['status'] == 'completed');
+    }).length;
     final completed = requiredCompleted(session);
     final total = requiredTotal(session);
     return PageList(
@@ -167,6 +250,31 @@ class _SessionState extends ConsumerState<SessionScreen> {
                       completed == total && total > 0 ? 'completed' : 'partial',
                     );
                 await ref.read(restProvider).stop();
+                if (!mounted) return;
+                final bridge = ref.read(bridgeProvider);
+                final updated = await ref.read(repositoryProvider).read();
+                final wins = TrainingStats(
+                  updated,
+                  '',
+                  dateKey(updated.now()),
+                ).records.where((r) => r['sessionId'] == widget.id);
+                if (wins.isNotEmpty && context.mounted) {
+                  final text = wins
+                      .map((r) => '${r['name']} · ${r['value']}')
+                      .join('، ');
+                  message(context, 'حققت رقمًا شخصيًا جديدًا · $text');
+                  if (updated.settings['recordAlert'] != false &&
+                      updated.settings['reminders'] == true) {
+                    await bridge.alarm({
+                      'id': 2,
+                      'title': 'حققت رقمًا شخصيًا جديدًا',
+                      'body': text,
+                      'at': DateTime.now().millisecondsSinceEpoch + 1500,
+                      'sound': updated.settings['sound'],
+                      'vibration': updated.settings['vibration'],
+                    });
+                  }
+                }
               },
             )
           : null,
@@ -248,7 +356,12 @@ class _SessionState extends ConsumerState<SessionScreen> {
             ],
           ),
         ),
-        if (ongoing && session['templateId'] == machineTemplate)
+        if (ongoing)
+          Text(
+            '$finished مكتملة · ${exercises.length - finished} متبقية · ${focusText(session)}',
+          ),
+        if (ongoing &&
+            [machineTemplate, pplTemplate].contains(session['templateId']))
           DetailFold(
             title: 'الإحماء ومرحلة التعلم',
             children: [
@@ -331,6 +444,24 @@ class _SessionState extends ConsumerState<SessionScreen> {
                           guard(context, () => ref.read(restProvider).stop()),
                       child: const Text('إيقاف / تخطي'),
                     ),
+                    TextButton(
+                      onPressed: () => guard(
+                        context,
+                        () => ref.read(restProvider).adjust(30),
+                      ),
+                      child: const Text('+30 ث'),
+                    ),
+                    TextButton(
+                      onPressed: () => guard(
+                        context,
+                        () => timerPaused
+                            ? ref.read(restProvider).resume()
+                            : ref.read(restProvider).pause(),
+                      ),
+                      child: Text(
+                        timerPaused ? 'استئناف الراحة' : 'إيقاف مؤقت',
+                      ),
+                    ),
                   ],
                 ),
                 Text(
@@ -387,6 +518,11 @@ class _SessionState extends ConsumerState<SessionScreen> {
               final history = data
                   .history(ex)
                   .where((s) => s['sessionId'] != widget.id)
+                  .toList();
+              final previous = history
+                  .where(
+                    (s) => s['sessionId'] == history.lastOrNull?['sessionId'],
+                  )
                   .toList();
               return Panel(
                 padding: const EdgeInsets.all(16),
@@ -467,6 +603,8 @@ class _SessionState extends ConsumerState<SessionScreen> {
                                         in (v['sets'] as List).cast<Json>()) {
                                       set['grams'] = null;
                                       set.remove('raw_grams');
+                                      set.remove('raw_leftGrams');
+                                      set.remove('leftGrams');
                                       set['loadRevision'] =
                                           (set['loadRevision'] as int? ?? 0) +
                                           1;
@@ -520,6 +658,28 @@ class _SessionState extends ConsumerState<SessionScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
+                    if (ongoing &&
+                        canEdit &&
+                        (ex['alternatives'] as List? ?? []).isNotEmpty)
+                      Wrap(
+                        spacing: 5,
+                        children: [
+                          for (final reason in [
+                            'الجهاز مشغول',
+                            'الجهاز غير متوفر',
+                          ])
+                            TextButton(
+                              onPressed: () =>
+                                  guard(context, () => swap(ex, data)),
+                              child: Text(reason),
+                            ),
+                        ],
+                      ),
+                    TextButton.icon(
+                      onPressed: () => context.push('/exercise/${ex['id']}'),
+                      icon: const Icon(Icons.menu_book_outlined),
+                      label: const Text('شرح التمرين وسجله'),
+                    ),
                     EquipmentSummary(ex),
                     if (ex['optional'] == true)
                       SwitchListTile(
@@ -582,9 +742,14 @@ class _SessionState extends ConsumerState<SessionScreen> {
                         index: row.key,
                         editable: canEdit,
                         previous: row.key > 0 ? sets[row.key - 1] : null,
-                        last: history
-                            .where((s) => s['type'] == row.value['type'])
-                            .lastOrNull,
+                        last: row.value['type'] == 'work'
+                            ? previous.elementAtOrNull(
+                                sets
+                                    .take(row.key)
+                                    .where((v) => v['type'] == 'work')
+                                    .length,
+                              )
+                            : null,
                         onDelete: canEdit
                             ? () => guard(context, () async {
                                 if (hasConfirmed(row.value) &&
@@ -595,18 +760,54 @@ class _SessionState extends ConsumerState<SessionScreen> {
                                     )) {
                                   return;
                                 }
-                                await ref.read(repositoryProvider).change(
-                                  widget.id,
-                                  (s) {
-                                    final e =
-                                        (s['exercises'] as List)[entry.key];
-                                    (e['sets'] as List).removeWhere(
-                                      (x) => x['id'] == row.value['id'],
-                                    );
-                                    if (s['status'] == 'completed') {
-                                      s['status'] = 'partial';
-                                    }
-                                  },
+                                final repository = ref.read(repositoryProvider);
+                                final sessionId = widget.id;
+                                late Json removed;
+                                await repository.change(sessionId, (s) {
+                                  final e = maps(s['exercises'])
+                                      .firstWhere((e) => e['id'] == ex['id']);
+                                  final all = e['sets'] as List;
+                                  removed = all.removeAt(
+                                    all.indexWhere(
+                                      (v) => v['id'] == row.value['id'],
+                                    ),
+                                  );
+                                  if (s['status'] == 'completed') {
+                                    s['status'] = 'partial';
+                                  }
+                                });
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: const Text('حُذفت المجموعة'),
+                                    action: SnackBarAction(
+                                      label: 'تراجع',
+                                      onPressed: () => guard(
+                                        context,
+                                        () => repository.change(sessionId, (s) {
+                                          final e = maps(s['exercises'])
+                                              .firstWhere(
+                                                (e) => e['id'] == ex['id'],
+                                              );
+                                          final all = e['sets'] as List;
+                                          if (!all.any(
+                                            (v) => v['id'] == removed['id'],
+                                          )) {
+                                            all.insert(
+                                              row.key.clamp(0, all.length),
+                                              removed,
+                                            );
+                                          }
+                                          if (session['status'] ==
+                                                  'completed' &&
+                                              requiredCompleted(s) ==
+                                                  requiredTotal(s)) {
+                                            s['status'] = 'completed';
+                                          }
+                                        }),
+                                      ),
+                                    ),
+                                  ),
                                 );
                               })
                             : null,
@@ -729,7 +930,7 @@ class _ExerciseTargets extends StatelessWidget {
           ex['unit'] == 'seconds' ? 'الثواني' : 'العدات',
           '${ex['min']} إلى ${ex['max']}${ex['mode'] == 'separate' ? ' / جهة' : ''}',
         ),
-        _GoalLabel('الراحة', '${ex['rest']} ث'),
+        _GoalLabel('الراحة', '${restText(ex)} ث'),
       ];
       return MediaQuery.textScalerOf(context).scale(14) > 20 ||
               box.maxWidth < 250
@@ -792,15 +993,18 @@ class _SetEditorState extends ConsumerState<SetEditor> {
   bool busy = false;
   String stamp = '';
   String type = 'work';
-  bool pain = false;
+  bool pain = false, fatigue = false, poorForm = false;
   Future<void> pending = Future.value();
   @override
   void initState() {
     super.initState();
     type = widget.set['type'] as String;
     pain = widget.set['pain'] == true;
+    fatigue = widget.set['fatigue'] == true;
+    poorForm = widget.set['poorForm'] == true;
     for (final key in [
       'grams',
+      'leftGrams',
       'value',
       'right',
       'left',
@@ -811,7 +1015,7 @@ class _SetEditorState extends ConsumerState<SetEditor> {
       fields[key] = TextEditingController(
         text:
             widget.set['raw_$key'] as String? ??
-            (key == 'grams'
+            (['grams', 'leftGrams'].contains(key)
                 ? widget.set[key] == null
                       ? ''
                       : kg(widget.set[key])
@@ -830,6 +1034,7 @@ class _SetEditorState extends ConsumerState<SetEditor> {
 
   Json patch() => {
     'grams': grams(fields['grams']!.text),
+    'leftGrams': grams(fields['leftGrams']!.text),
     'value': number(fields['value']!.text)?.toInt(),
     'right': number(fields['right']!.text)?.toInt(),
     'left': number(fields['left']!.text)?.toInt(),
@@ -838,22 +1043,23 @@ class _SetEditorState extends ConsumerState<SetEditor> {
     'note': fields['note']!.text.trim(),
     'type': type,
     'pain': pain,
+    'fatigue': fatigue,
+    'poorForm': poorForm,
     for (final e in fields.entries) 'raw_${e.key}': e.value.text,
   };
   Future<void> persist() async {
     final value = patch();
     setState(() => stamp = 'جارٍ الحفظ…');
+    final repository = ref.read(repositoryProvider);
     final next = pending
         .catchError((Object e) {})
         .then(
-          (_) => ref
-              .read(repositoryProvider)
-              .editSet(
-                widget.sessionId,
-                widget.exercise['id'] as String,
-                widget.set['id'] as String,
-                value,
-              ),
+          (_) => repository.editSet(
+            widget.sessionId,
+            widget.exercise['id'] as String,
+            widget.set['id'] as String,
+            value,
+          ),
         );
     pending = next;
     try {
@@ -870,6 +1076,7 @@ class _SetEditorState extends ConsumerState<SetEditor> {
   void copyFrom(Json source) {
     for (final key in [
       'grams',
+      'leftGrams',
       'value',
       'right',
       'left',
@@ -877,7 +1084,7 @@ class _SetEditorState extends ConsumerState<SetEditor> {
       'effort',
       'note',
     ]) {
-      fields[key]!.text = key == 'grams'
+      fields[key]!.text = ['grams', 'leftGrams'].contains(key)
           ? (source[key] == null ? '' : kg(source[key]))
           : source[key]?.toString() ?? '';
     }
@@ -892,8 +1099,9 @@ class _SetEditorState extends ConsumerState<SetEditor> {
         throw const FormatException('العدات والثواني وRIR أعداد صحيحة.');
       }
     }
-    if (fields['grams']!.text.isNotEmpty &&
-        grams(fields['grams']!.text) == null) {
+    if (['grams', 'leftGrams'].any(
+      (k) => fields[k]!.text.isNotEmpty && grams(fields[k]!.text) == null,
+    )) {
       throw const FormatException('الحمل غير صالح.');
     }
   }
@@ -911,7 +1119,7 @@ class _SetEditorState extends ConsumerState<SetEditor> {
       scrollPadding: const EdgeInsets.only(bottom: 76),
       keyboardType: numeric
           ? TextInputType.numberWithOptions(
-              decimal: key == 'grams' || key == 'rir',
+              decimal: ['grams', 'leftGrams'].contains(key) || key == 'rir',
             )
           : TextInputType.text,
       textInputAction: numeric ? TextInputAction.next : TextInputAction.done,
@@ -922,7 +1130,11 @@ class _SetEditorState extends ConsumerState<SetEditor> {
       ),
       decoration: InputDecoration(
         labelText: label,
-        hintText: key == 'grams' ? 'لم يسجل وزن' : null,
+        hintText: key == 'leftGrams'
+            ? 'نفس وزن اليمين'
+            : key == 'grams'
+            ? 'لم يسجل وزن'
+            : null,
         isDense: true,
       ),
       onChanged: (_) => persist(),
@@ -992,7 +1204,12 @@ class _SetEditorState extends ConsumerState<SetEditor> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: input('grams', basisNames[ex['load']] ?? 'كجم'),
+                      child: input(
+                        'grams',
+                        ex['mode'] == 'separate' && hasLoad(ex)
+                            ? 'يمين · كجم'
+                            : basisNames[ex['load']] ?? 'كجم',
+                      ),
                     ),
                     IconButton(
                       tooltip: 'نقصان درجة وزن',
@@ -1024,6 +1241,11 @@ class _SetEditorState extends ConsumerState<SetEditor> {
                     ),
                   ],
                 ),
+              ),
+            if (ex['mode'] == 'separate' && hasLoad(ex))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: input('leftGrams', 'يسار · كجم إذا اختلف الوزن'),
               ),
             if (ex['mode'] == 'separate')
               Row(
@@ -1081,9 +1303,11 @@ class _SetEditorState extends ConsumerState<SetEditor> {
                                       side,
                                       patch(),
                                     );
-                                await ref
-                                    .read(restProvider)
-                                    .start(ex['rest'] as int);
+                                if (confirmedSides(set).isNotEmpty && mounted) {
+                                  await ref
+                                      .read(restProvider)
+                                      .afterSet(ex['rest'] as int);
+                                }
                               }),
                         child: Text(
                           side == 'right' ? 'تأكيد اليمين' : 'تأكيد اليسار',
@@ -1141,6 +1365,24 @@ class _SetEditorState extends ConsumerState<SetEditor> {
                   input('note', 'ملاحظة قصيرة', numeric: false),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
+                    title: const Text('إجهاد شديد'),
+                    value: fatigue,
+                    onChanged: (v) {
+                      setState(() => fatigue = v!);
+                      persist();
+                    },
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('تعذّر ضبط الحركة'),
+                    value: poorForm,
+                    onChanged: (v) {
+                      setState(() => poorForm = v!);
+                      persist();
+                    },
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
                     title: const Text('ألم حاد أو دوخة'),
                     value: pain,
                     onChanged: (v) {
@@ -1179,7 +1421,7 @@ class _SetEditorState extends ConsumerState<SetEditor> {
                       } else {
                         HapticFeedback.mediumImpact();
                       }
-                      await ref.read(restProvider).start(ex['rest'] as int);
+                      await ref.read(restProvider).afterSet(ex['rest'] as int);
                     } finally {
                       if (mounted) setState(() => busy = false);
                     }

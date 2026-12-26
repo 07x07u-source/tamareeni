@@ -103,6 +103,18 @@ class NutritionTotals extends StatelessWidget {
               ),
             ],
           ),
+          if (planned != null &&
+              !planned!.unknown.contains('kcal') &&
+              !actual.unknown.contains('kcal') &&
+              planned!['kcal'].value > 0)
+            Text(
+              'المتبقي · ${(planned!['kcal'].value - actual['kcal'].value).clamp(0, double.infinity).round()} سعرة',
+              style: TextStyle(
+                color: Theme.of(c).brightness == Brightness.light
+                    ? const Color(0xff974400)
+                    : const Color(0xffffb477),
+              ),
+            ),
           const SizedBox(height: 14),
           Wrap(
             spacing: 12,
@@ -156,6 +168,15 @@ class TodayNutritionCard extends ConsumerWidget {
         .where((m) => !['full', 'skipped'].contains(mealStatus(m, logs)))
         .toList();
     final next = pending.isEmpty ? null : pending.first;
+    final prefs = nutritionSettings(data);
+    final water =
+        (prefs['waterTargetMl'] as int? ?? 0) +
+        (prefs['useTrainingExtra'] == true && nutritionTrainingDay(data, date)
+            ? prefs['trainingExtraMl'] as int
+            : 0);
+    final remaining = (water - fluidTotal(data, date, drink: 'water').value)
+        .clamp(0, water)
+        .round();
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -174,6 +195,7 @@ class TodayNutritionCard extends ConsumerWidget {
               meals.map((m) => Map<String, dynamic>.from(m['snapshot'] as Map)),
             ),
           ),
+          if (water > 0) Text('الماء المتبقي · $remaining مل'),
           if (next != null)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -1950,7 +1972,7 @@ class NutritionWeekScreen extends ConsumerWidget {
         const Text(
           'راجع التعديلات، ثم طبّقها من الغد. التسجيلات السابقة والوجبات المعدلة لليوم تبقى محفوظة.',
         ),
-        for (final weekday in sundayFirst)
+        for (final weekday in trainingWeek)
           Panel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1968,9 +1990,10 @@ class NutritionWeekScreen extends ConsumerWidget {
                           FormFieldSpec(
                             'day',
                             'اليوم',
-                            initial: '${weekday == 6 ? 7 : 6}',
+                            initial:
+                                '${weekday == DateTime.sunday ? DateTime.monday : DateTime.sunday}',
                             options: {
-                              for (final d in sundayFirst)
+                              for (final d in trainingWeek)
                                 if (d != weekday) '$d': weekdays[d],
                             },
                           ),

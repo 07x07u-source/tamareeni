@@ -173,12 +173,13 @@ class ArchiveSync extends ChangeNotifier {
           [uid],
         );
         if (events.isEmpty) break;
+        final device = await store.deviceId();
         final batch = <Json>[];
         var size = 0;
         for (final r in events) {
           final body = jsonEncode({
             'version': 1,
-            'device': await store.deviceId(),
+            'device': device,
             'event': r['event_id'],
             'sequence': r['sequence'],
             'operation': r['operation'],
@@ -205,12 +206,17 @@ class ArchiveSync extends ChangeNotifier {
           size += bytes.length;
         }
         await commit('event', batch);
-        for (final r in events.take(batch.length)) {
-          await store.write(
-            'UPDATE archive_outbox SET uploaded_user=? WHERE event_id=?',
-            [uid, r['event_id']],
-          );
-        }
+        authorized();
+        // Mark only the immutable events acknowledged by this RPC. New writes
+        // for the same record stay pending even if they arrived in flight.
+        final accepted = events
+            .take(batch.length)
+            .map((e) => e['event_id'])
+            .toList();
+        await store.write(
+          'UPDATE archive_outbox SET uploaded_user=? WHERE event_id IN (${List.filled(accepted.length, '?').join(',')})',
+          [uid, ...accepted],
+        );
       }
       authorized();
       pending = await store.counts(uid);

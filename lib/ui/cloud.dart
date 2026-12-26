@@ -87,7 +87,7 @@ class _CloudState extends ConsumerState<CloudScreen> {
           title: const Text('معاينة النسخة'),
           content: Text(
             '${preview!.count('session')} حصص · ${preview.count('measurement')} قياسات · ${preview.count('photo')} صور\n'
-            'الدمج يحتفظ بسجلك الحالي عند اختلاف البيانات. تُحفظ نسخة محلية للحالة الحالية قبل الاستعادة.',
+            'يضيف الدمج السجلات المفقودة ويحمي التعديلات المحلية. اختر الأحدث لمقارنة تواريخ الحفظ في السجلات المكتملة. تُحفظ نسخة محلية للحالة الحالية قبل الاستعادة.',
           ),
           actions: [
             TextButton(
@@ -97,6 +97,10 @@ class _CloudState extends ConsumerState<CloudScreen> {
             TextButton(
               onPressed: () => Navigator.pop(c, 'replace'),
               child: const Text('استبدال كامل…'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c, 'newest'),
+              child: const Text('دمج الأحدث'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(c, 'merge'),
@@ -121,8 +125,8 @@ class _CloudState extends ConsumerState<CloudScreen> {
       await music.close();
       await backup.restore(
         preview,
-        merge: mode == 'merge',
-        conflict: 'current',
+        merge: mode != 'replace',
+        conflict: mode == 'newest' ? 'newest' : 'current',
       );
       preview = null;
       await rest.scheduleReminders();

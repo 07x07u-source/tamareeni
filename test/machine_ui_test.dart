@@ -41,9 +41,7 @@ void main() {
       final repo = Repository(db);
       await repo.seed();
       final data = await repo.read();
-      final id = await repo.start(
-        data.days.firstWhere((d) => d['id'] == 'shoulders'),
-      );
+      final id = await repo.start(data.find('shoulders')!);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

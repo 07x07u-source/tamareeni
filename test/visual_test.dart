@@ -65,7 +65,7 @@ void main() {
       debugPrint('Guided: fixture ready');
       final data = await repo.read();
       debugPrint('Guided: read');
-      final id = await repo.start(data.days.first);
+      final id = await repo.start(data.find('legs')!);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [repositoryProvider.overrideWithValue(repo)],
@@ -161,6 +161,11 @@ void main() {
             '/',
             '/plans',
             '/progress',
+            '/training-report',
+            '/ramp',
+            '/recovery',
+            '/muscles?exercise=chest_press',
+            '/day/ppl_legs_b',
             '/photos',
             '/history',
             '/profile',
@@ -173,6 +178,7 @@ void main() {
             '/reminders',
             '/setup',
             '/day/legs',
+            '/exercise/single_arm_cable_lateral_raise',
             '/exercise/side_plank',
             '/exercise/leg_press',
           ]) {
@@ -186,6 +192,10 @@ void main() {
                 find.byKey(const ValueKey('load-exercise-video')),
                 findsOneWidget,
               );
+            } else if (route == '/' &&
+                (await repo.read()).now().weekday == DateTime.saturday) {
+              expect(find.text('عرض يوم الراحة'), findsOneWidget);
+              expect(find.text('ابدأ تمرين اليوم'), findsNothing);
             } else if (route == '/plans' ||
                 route.startsWith('/day/') ||
                 (route == '/' && scale == 1)) {
@@ -209,7 +219,7 @@ void main() {
                 );
                 final name = route == '/'
                     ? 'home'
-                    : route.replaceAll('/', '-').substring(1);
+                    : route.replaceAll(RegExp(r'[/=?]'), '-').substring(1);
                 await Directory(output).create(recursive: true);
                 await File(
                   '$output/visual-$theme-$name${scale > 1 ? '-large' : ''}.png',
@@ -265,7 +275,13 @@ void main() {
         router.go(route);
         await settle(tester);
         expect(tester.takeException(), isNull, reason: '$size $route');
-        expect(find.byType(ExercisePoster), findsWidgets);
+        if (route == '/' &&
+            (await repo.read()).now().weekday == DateTime.saturday) {
+          expect(find.text('عرض يوم الراحة'), findsOneWidget);
+          expect(find.text('ابدأ تمرين اليوم'), findsNothing);
+        } else {
+          expect(find.byType(ExercisePoster), findsWidgets);
+        }
         final output = Platform.environment['TAMAREENI_SCREENSHOTS'];
         if (output != null) {
           await tester.runAsync(() async {

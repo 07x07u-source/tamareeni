@@ -370,10 +370,15 @@ Future<Json?> editForm(
   return result;
 }
 
+String restText(Json e) => e['restMax'] is int && e['restMax'] > e['rest']
+    ? '${e['rest']}–${e['restMax']}'
+    : '${e['rest']}';
 String targetText(Json e) =>
     '\u2066${e['targetSets']} × ${e['min']}–${e['max']}\u2069 ${e['unit'] == 'seconds' ? 'ثانية' : 'عدة'}${e['mode'] == 'separate' ? ' لكل جهة' : ''}';
 String performance(Json s, Json e) =>
-    '${e['load'] == 'body' ? 'وزن الجسم' : '${kg(s['grams'])} ${basisNames[e['load']] ?? 'كجم'}'} · ${e['mode'] == 'separate' ? 'يمين ${s['right'] ?? '—'} / يسار ${s['left'] ?? '—'}' : s['value'] ?? '—'} ${e['unit'] == 'seconds' ? 'ثانية' : 'عدة'}';
+    s['leftGrams'] != null && e['mode'] == 'separate'
+    ? 'يمين ${kg(s['grams'])} كجم × ${s['right'] ?? '—'} · يسار ${kg(s['leftGrams'])} كجم × ${s['left'] ?? '—'}'
+    : '${e['load'] == 'body' ? 'وزن الجسم' : '${kg(s['grams'])} ${basisNames[e['load']] ?? 'كجم'}'} · ${e['mode'] == 'separate' ? 'يمين ${s['right'] ?? '—'} / يسار ${s['left'] ?? '—'}' : s['value'] ?? '—'} ${e['unit'] == 'seconds' ? 'ثانية' : 'عدة'}';
 
 class AsyncButton extends StatefulWidget {
   final Future<void> Function() onPressed;

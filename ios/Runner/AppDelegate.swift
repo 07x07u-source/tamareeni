@@ -17,6 +17,8 @@ import UserNotifications
     UNUserNotificationCenter.current().delegate = reminders
     NotificationCenter.default.addObserver(self, selector: #selector(timeChanged),
       name: UIApplication.significantTimeChangeNotification, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(timeChanged),
+      name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -48,6 +50,8 @@ import UserNotifications
     case "gymStop":
       // Guided Access can only be ended by the user on a personal device.
       result(nil)
+    case "reduceTransparency":
+      result(UIAccessibility.isReduceTransparencyEnabled)
     case "zone":
       result(TimeZone.autoupdatingCurrent.identifier)
     case "notificationSettings":

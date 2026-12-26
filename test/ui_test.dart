@@ -74,7 +74,8 @@ void main() {
     final data = await repo.read();
     final day = copy(data.days.last);
     day['exercises'] = [
-      maps(day['exercises']).firstWhere((e) => e['id'] == 'side_plank'),
+      maps(day['exercises']).firstWhere((e) => e['id'] == 'full_side_plank')
+        ..['targetSets'] = 1,
     ];
     final id = await repo.start(day);
     await tester.pumpWidget(
@@ -137,11 +138,11 @@ void main() {
           await settle(tester);
           expect(tester.takeException(), isNull);
           for (final label in [
-            'تماريني',
-            'تغذيتي',
-            'تقدمي',
+            'التمارين',
+            'التغذية',
+            'التقدم',
             'المزيد',
-            'اليوم',
+            'الرئيسية',
           ]) {
             final target = find.byKey(
               ValueKey('nav-${navigationIds[navigationLabels.indexOf(label)]}'),
@@ -170,11 +171,11 @@ void main() {
                 isTrue,
               );
               final names = {
-                'تماريني': 'plans',
-                'تغذيتي': 'nutrition',
-                'تقدمي': 'progress',
+                'التمارين': 'plans',
+                'التغذية': 'nutrition',
+                'التقدم': 'progress',
                 'المزيد': 'profile',
-                'اليوم': 'home',
+                'الرئيسية': 'home',
               };
               await tester.runAsync(() async {
                 final render =

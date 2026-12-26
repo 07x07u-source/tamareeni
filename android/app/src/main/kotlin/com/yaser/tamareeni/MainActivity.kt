@@ -174,7 +174,9 @@ object Alarms {
             try {
                 val args=JSONObject(value as String)
                 if(args.optBoolean("repeatWeekly")) { next(args); schedule(context,args) }
-                else { cancel(context,key.toInt()) } // Never replay stale rest alarms after reboot/time change.
+                else if (args.optLong("at") > System.currentTimeMillis()) {
+                    schedule(context,args)
+                } else { cancel(context,key.toInt()) } // Expired alarms must never replay.
             } catch(_:Exception) { prefs.edit().remove(key).apply() }
         }
     }

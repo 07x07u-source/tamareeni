@@ -3,6 +3,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../core/model.dart';
 import '../../data/repository.dart';
 import 'nutrition_model.dart';
+import '../session/workout_alerts.dart';
 import 'nutrition_repository.dart';
 import 'nutrition_schedule.dart';
 
@@ -29,6 +30,10 @@ Json iosReminderPlan(AppData data, DateTime instant) {
     final local = tz.TZDateTime.from(now, tz.getLocation(trainingZone));
     for (final reminder
         in data.of('reminder').where((r) => r['enabled'] == true)) {
+      if (reminder['type'] == 'workout' &&
+          data.settings['activeTemplate'] == pplTemplate) {
+        continue;
+      }
       final hour = reminder['hour'] as int, minute = reminder['minute'] as int;
       for (final day in (reminder['days'] as List).cast<int>().toSet()) {
         final delta = (day - local.weekday) % 7;
@@ -75,6 +80,11 @@ Json iosReminderPlan(AppData data, DateTime instant) {
     };
   }
 
+  for (final event in workoutAlerts(data, instant)) {
+    if (!quiet(DateTime.fromMillisecondsSinceEpoch(event['at']))) {
+      pending[event['id']] = event;
+    }
+  }
   final logs = data.of('nutrition_intake');
   // Include yesterday for a follow-up crossing midnight.
   for (var i = -1; i < 9; i++) {

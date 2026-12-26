@@ -7,9 +7,12 @@ List<Json> maps(dynamic value) => (value as List? ?? [])
     .toList();
 String dateKey(DateTime date) =>
     '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-const sundayFirst = [7, 1, 2, 3, 4, 5, 6];
+const trainingWeek = [7, 1, 2, 3, 4, 5, 6];
+const recoveryWeekday = DateTime.saturday;
+int weekOffset(int weekday) => (weekday - DateTime.sunday) % 7;
+const pplTemplate = 'ppl_sun_v3';
 DateTime weekStart(DateTime date) {
-  return DateTime(date.year, date.month, date.day - date.weekday % 7);
+  return DateTime(date.year, date.month, date.day - weekOffset(date.weekday));
 }
 
 double? number(String input) {
@@ -59,20 +62,21 @@ List<Json> setsOf(Json session) =>
 List<Json> requiredWorkSets(Json session) =>
     maps(session['exercises']).where((e) => e['optional'] != true).expand((e) {
       final work = maps(e['sets']).where((s) => s['type'] == 'work');
-      return e['templateId'] == 'machines_dumbbells_v2'
+      return [pplTemplate, 'machines_dumbbells_v2'].contains(e['templateId'])
           ? work.take(e['targetSets'] as int)
           : work;
     }).toList();
-int requiredTotal(Json session) => maps(session['exercises'])
-    .where((e) => e['optional'] != true)
-    .fold(
-      0,
-      (sum, e) =>
-          sum +
-          (e['templateId'] == 'machines_dumbbells_v2'
-              ? e['targetSets'] as int
-              : maps(e['sets']).where((s) => s['type'] == 'work').length),
-    );
+int requiredTotal(Json session) =>
+    maps(session['exercises'])
+        .where((e) => e['optional'] != true)
+        .fold(
+          0,
+          (sum, e) =>
+              sum +
+              ([pplTemplate, 'machines_dumbbells_v2'].contains(e['templateId'])
+                  ? e['targetSets'] as int
+                  : maps(e['sets']).where((s) => s['type'] == 'work').length),
+        );
 int requiredCompleted(Json session) =>
     requiredWorkSets(session).where((s) => s['status'] == 'completed').length;
 bool setValid(Json set, Json ex) {
@@ -91,8 +95,25 @@ bool setValid(Json set, Json ex) {
     return false;
   }
   if ((set['grams'] as num? ?? 0) > 2000000) return false;
+  final left = set['leftGrams'];
+  if (left != null &&
+      (ex['mode'] != 'separate' ||
+          !hasLoad(ex) ||
+          left is! int ||
+          left < 0 ||
+          left > 2000000)) {
+    return false;
+  }
   final rir = set['rir'];
   return rir == null || (rir is num && rir >= 0 && rir <= 10 && rir % 1 == 0);
+}
+
+int? topWeight(Json row) {
+  final shared = row['grams'] as int?;
+  if (shared == null || row['leftGrams'] == null) return shared;
+  final left = row['leftGrams'] as int;
+  if (row['left'] == null) return shared;
+  return row['right'] == null || left > shared ? left : shared;
 }
 
 double? volume(Json set, Json ex) {
@@ -103,17 +124,23 @@ double? volume(Json set, Json ex) {
     return null;
   }
   final weight = (set['grams'] as num) / 1000;
-  // New templates report the entered count once. Separate sides and timed/body
-  // exercises stay outside aggregate tonnage rather than inventing a total.
+  // Keep the recorded convention for snapshots made by the previous plan.
   if (ex['volumePolicy'] == 'recorded') {
     return ex['mode'] == 'separate'
         ? null
         : weight * (set['value'] as num? ?? 0);
   }
   final actual = confirmedSet(set);
-  final repetitions = ex['mode'] == 'separate'
-      ? (actual['right'] as num? ?? 0) + (actual['left'] as num? ?? 0)
-      : (set['value'] as num? ?? 0) * (ex['load'] == 'perHand' ? 2 : 1);
+  if (ex['mode'] == 'separate') {
+    final left = (set['leftGrams'] as int? ?? set['grams'] as int) / 1000;
+    return weight * (actual['right'] as num? ?? 0) +
+        left * (actual['left'] as num? ?? 0);
+  }
+  if (ex['pairedCable'] == true) {
+    return weight * 2 * (set['value'] as num? ?? 0);
+  }
+  final repetitions =
+      (set['value'] as num? ?? 0) * (ex['load'] == 'perHand' ? 2 : 1);
   return weight * repetitions;
 }
 
@@ -144,8 +171,9 @@ int restRemaining(
   return end == null ? 0 : ((end - now) / 1000).ceil().clamp(0, 3600);
 }
 
-double? average(Iterable<num> values) =>
-    values.isEmpty ? null : values.reduce((a, b) => a + b) / values.length;
+double? average(Iterable<num> values) => values.isEmpty
+    ? null
+    : values.fold<num>(0, (a, b) => a + b) / values.length;
 int? suggestedSets(String id, int week) {
   // Volume is reviewed by the user; week three never adds sets automatically.
   return null;
@@ -168,7 +196,11 @@ List<String> achievements(List<Json> sessions, List<Json> schedules) {
     if (plans.length >= 4 &&
         plans.every((p) => complete.any((s) => s['scheduleId'] == p['id']))) {
       result.add('أول أسبوع مكتمل');
-      result.add('أربع حصص مخططة في أسبوع');
+      result.add(
+        plans.length == 4
+            ? 'أربع حصص مخططة في أسبوع'
+            : '${plans.length} حصص مخططة في أسبوع',
+      );
       break;
     }
   }
@@ -192,6 +224,8 @@ List<String> achievements(List<Json> sessions, List<Json> schedules) {
                     (set[field] as num? ?? 0) >= (old[field] as num? ?? 0),
               ) &&
               (set['grams'] ?? 0) == (old['grams'] ?? 0) &&
+              (set['leftGrams'] ?? set['grams']) ==
+                  (old['leftGrams'] ?? old['grams']) &&
               fields.any(
                 (field) =>
                     (set[field] as num? ?? 0) > (old[field] as num? ?? 0),

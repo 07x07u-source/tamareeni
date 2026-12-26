@@ -131,7 +131,7 @@ void main() {
   test('a single confirmed side survives cancellation and full backup as partial work', () async {
     final data = await repo.read();
     final day = copy(data.days.last);
-    final ex = maps(day['exercises']).firstWhere((e) => e['id'] == 'dead_bug');
+    final ex = copy(data.find('dead_bug')!);
     ex['targetSets'] = 1;
     day['exercises'] = [ex];
     final sessionId = await repo.start(day);
@@ -221,11 +221,11 @@ void main() {
       );
       await repo.change(s['dayId'] as String, (d) {
         (d['exercises'] as List).first['name'] = 'edited';
-        (d['exercises'] as List).first['targetSets'] = 3;
+        (d['exercises'] as List).first['targetSets'] = 2;
       });
       final saved = await repo.get(id);
       expect(maps(saved['exercises']).first['name'], ex['name']);
-      expect(maps(saved['exercises']).first['targetSets'], 2);
+      expect(maps(saved['exercises']).first['targetSets'], 3);
       expect(setsOf(saved).first['status'], 'draft');
     },
   );

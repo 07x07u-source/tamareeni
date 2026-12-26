@@ -58,7 +58,8 @@ final class LocalReminders: NSObject, UNUserNotificationCenterDelegate {
       result(nil)
     case "alarm", "test":
       let test = method == "test"
-      let id = test ? "test" : "rest"
+      let record = args["id"] as? Int == 2
+      let id = test ? "test" : (record ? "personalBest" : "rest")
       let at = (args["at"] as? NSNumber)?.doubleValue ?? 0
       let delay = test ? 2 : at / 1000 - Date().timeIntervalSince1970
       guard delay > 0 else { result(nil); return }
@@ -66,7 +67,7 @@ final class LocalReminders: NSObject, UNUserNotificationCenterDelegate {
       content.title = args["title"] as? String ?? "تماريني"
       content.body = args["body"] as? String ?? "تنبيه تجريبي"
       if args["sound"] as? Bool != false { content.sound = .default }
-      let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, delay), repeats: false)
+      let trigger: UNNotificationTrigger? = record ? nil : UNTimeIntervalNotificationTrigger(timeInterval: max(1, delay), repeats: false)
       let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
       let ticket = restGeneration
       center.add(request) { failure in

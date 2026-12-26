@@ -12,9 +12,11 @@ LiquidGlassStyle appGlass(
   final dark = Theme.of(context).brightness == Brightness.dark;
   return LiquidGlassStyle(
     shape: LiquidGlassShape.continuousRoundedRectangle(cornerRadius: radius),
-    color: tint ?? (dark ? const Color(0xA52A302F) : const Color(0xB5FFFFFF)),
+    color: MediaQuery.highContrastOf(context)
+        ? (tint ?? Theme.of(context).colorScheme.surface).withValues(alpha: 1)
+        : tint ?? (dark ? const Color(0xA52A302F) : const Color(0xB5FFFFFF)),
     blur: 0,
-    refractionIndex: 1.10,
+    refractionIndex: MediaQuery.highContrastOf(context) ? 1 : 1.10,
     refractionWidth: 12,
     dispersion: 0,
     specular: const LiquidGlassLight.specular(
@@ -62,7 +64,13 @@ class GlassShell extends StatelessWidget {
 }
 
 const navigationIds = ['home', 'plans', 'nutrition', 'progress', 'profile'];
-const navigationLabels = ['اليوم', 'تماريني', 'تغذيتي', 'تقدمي', 'المزيد'];
+const navigationLabels = [
+  'الرئيسية',
+  'التمارين',
+  'التغذية',
+  'التقدم',
+  'المزيد',
+];
 
 class TamareeniNav extends StatelessWidget {
   final int index;

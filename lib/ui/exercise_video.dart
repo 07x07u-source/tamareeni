@@ -30,7 +30,7 @@ class ExercisePlayerState extends State<ExercisePlayer>
   ExerciseVideoSession? session;
   String? failure;
   bool _initializing = false;
-  ExerciseVideo? get video => exerciseVideos[widget.exercise['id']];
+  ExerciseVideo? get video => videoFor(widget.exercise);
 
   @override
   void initState() {
@@ -141,9 +141,18 @@ class ExercisePlayerState extends State<ExercisePlayer>
                           fit: StackFit.expand,
                           children: [
                             ExcludeSemantics(
-                              child: ExercisePoster(
-                                widget.exercise['id'] as String,
-                              ),
+                              child: clip.videoDuration == null
+                                  ? ExercisePoster(
+                                      widget.exercise['id'] as String,
+                                    )
+                                  : Image.network(
+                                      clip.videoThumbnail,
+                                      fit: BoxFit.cover,
+                                      cacheWidth: 480,
+                                      errorBuilder: (c, e, s) => ExercisePoster(
+                                        widget.exercise['id'] as String,
+                                      ),
+                                    ),
                             ),
                             Center(
                               child: FilledButton.icon(
@@ -181,6 +190,11 @@ class ExercisePlayerState extends State<ExercisePlayer>
                     ),
                   ),
                   const SizedBox(height: 5),
+                  if (clip.videoDuration != null)
+                    Text(
+                      '${clip.title} · ${clip.videoDuration} ث',
+                      textDirection: TextDirection.ltr,
+                    ),
                   if (session == null)
                     Text(
                       'فيديو عبر الإنترنت · يبدأ عند ضغطك فقط',

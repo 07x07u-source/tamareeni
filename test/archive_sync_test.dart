@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tamareeni/core/model.dart';
+import 'package:timezone/data/latest.dart' as tz;
 import 'package:tamareeni/data/database.dart';
 import 'package:tamareeni/data/repository.dart';
 import 'package:tamareeni/features/backup/backup_service.dart';
@@ -77,6 +78,39 @@ void main() {
     await db.close();
     await root.delete(recursive: true);
   });
+  test('PPL snapshot sync acknowledges exact event IDs and drains concurrent edits', () async {
+    tz.initializeTimeZones();
+    await repo.seed();
+    final id = await repo.start((await repo.read()).days.first);
+    final seen = <String>{};
+    var changed = false;
+    final effects = <Json>[];
+    handle = (r) async {
+      final batch = jsonDecode(r.body) as Json;
+      final rows = maps(batch['p_rows']);
+      for (final row in rows) {
+        final event = jsonDecode(row['body']) as Json;
+        expect(seen.add(event['event']), isTrue);
+        if (event['record']['record_id'] == id) {
+          effects.add(jsonDecode(event['record']['payload']));
+        }
+      }
+      if (!changed) {
+        changed = true;
+        await repo.change(id, (s) => s['exerciseIndex'] = 2);
+      }
+      return http.Response(jsonEncode({'accepted': rows.length}), 200);
+    };
+    await sync.sync();
+    expect(sync.error, isNull);
+    expect(effects.length, 2);
+    expect(effects.first['templateId'], pplTemplate);
+    expect(effects.last['exerciseIndex'], 2);
+    final n = calls.length;
+    await sync.sync();
+    expect(calls.length, n);
+  });
+
   test('media precedes its manifest, links and complete event; success retains local history', () async {
     final file = File('${root.path}/photos/p.jpg');
     await file.parent.create();

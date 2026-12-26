@@ -9,6 +9,7 @@ import 'package:tamareeni/core/load_guide.dart';
 import 'package:tamareeni/core/model.dart';
 import 'package:tamareeni/data/database.dart';
 import 'package:tamareeni/data/machine_plan.dart';
+import 'package:tamareeni/data/ppl_catalog.dart';
 import 'package:tamareeni/data/repository.dart';
 import 'package:tamareeni/data/seed.dart';
 import 'package:tamareeni/features/backup/backup_service.dart';
@@ -244,9 +245,7 @@ void main() {
   test('new sessions have no guessed kilograms and optional sets do not affect required completion', () async {
     await repo.seed();
     final data = await repo.read();
-    final id = await repo.start(
-      data.days.firstWhere((d) => d['id'] == 'shoulders'),
-    );
+    final id = await repo.start(data.find('shoulders')!);
     var s = await repo.get(id);
     expect(setsOf(s).every((v) => v['grams'] == null), true);
     final optional = maps(s['exercises']).last;
@@ -291,7 +290,7 @@ void main() {
   test('optional disable cannot discard typed input; alternatives replace one slot with independent load scope', () async {
     await repo.seed();
     final data = await repo.read();
-    final id = await repo.start(data.days.first);
+    final id = await repo.start(data.find('legs')!);
     final before = await repo.get(id);
     await repo.replaceExercise(id, 'machine_hip_thrust', 'glute_bridge');
     var s = await repo.get(id);
@@ -323,9 +322,7 @@ void main() {
       throwsStateError,
     );
     await repo.sessionStatus(id, 'partial');
-    final friday = await repo.start(
-      data.days.firstWhere((d) => d['id'] == 'shoulders'),
-    );
+    final friday = await repo.start(data.find('shoulders')!);
     await repo.setOptional(friday, 'cable_external_rotation', true);
     await repo.change(friday, (s) {
       (s['exercises'] as List).last['sets'][0]['raw_grams'] = '٥';
@@ -415,6 +412,7 @@ void main() {
             'equipment',
             'equipmentProfile',
             'trainingTemplate',
+            'schedule',
             'exercise',
             'day',
           ].contains(r['_kind']),
@@ -475,7 +473,10 @@ void main() {
     );
     expect(restored.find('legacy_restored')!['planVersion'], 1);
     expect(maps(restored.find('legs')!['exercises']).length, 7);
-    expect(restored.of('equipment').length, machineEquipment().length);
+    expect(
+      restored.of('equipment').length,
+      machineEquipment().length + pplEquipment.length,
+    );
   });
 
   test('equipment photograph, configuration, templates and bilingual CSV survive full backup and archive capture', () async {
@@ -505,7 +506,10 @@ void main() {
     });
     final full = await service.export();
     final preview = await service.inspect(full);
-    expect(preview.count('equipment'), machineEquipment().length);
+    expect(
+      preview.count('equipment'),
+      machineEquipment().length + pplEquipment.length,
+    );
     expect(preview.count('trainingTemplate'), greaterThanOrEqualTo(1));
     await service.restore(preview);
     final restored = (await repo.read()).equipmentSettings(
@@ -520,11 +524,11 @@ void main() {
       ),
       hash,
     );
-    expect((await repo.get(id))['templateId'], machineTemplate);
+    expect((await repo.get(id))['templateId'], pplTemplate);
     final csv = await (await service.export(type: 'csv')).readAsString();
     expect(csv, contains('exerciseNameEn'));
     expect(csv, contains('Pectoral Fly'));
-    expect(csv, contains('machines_dumbbells_v2'));
+    expect(csv, contains(pplTemplate));
     final events = await repo.archive!.query('SELECT * FROM archive_outbox');
     expect(events.any((r) => r['kind'] == 'equipmentProfile'), true);
     expect(events.any((r) => r['kind'] == 'trainingTemplate'), true);

@@ -8,7 +8,8 @@ import '../data/repository.dart';
 import 'common.dart';
 import 'consistency.dart';
 import 'daily_tasks.dart';
-import 'editorial.dart';
+import 'ppl.dart';
+import '../features/progress/training_stats.dart';
 import 'nutrition.dart' show TodayNutritionCard;
 import 'visuals.dart';
 
@@ -143,7 +144,12 @@ Future<void> reschedule(
     ),
   );
   if (at == null) return;
+  if (at.weekday == recoveryWeekday &&
+      appointment['templateId'] == pplTemplate) {
+    throw const FormatException('اختر يوم تدريب بين الأحد والجمعة.');
+  }
   await ref.read(repositoryProvider).change(appointment['id'] as String, (p) {
+    p['moved'] = true;
     p['date'] = dateKey(at);
     p['hour'] = at.hour;
     p['minute'] = at.minute;
@@ -183,11 +189,13 @@ class HomeScreen extends ConsumerWidget {
                   (p['date'] as String).compareTo(today) >= 0,
             )
             .toList()
-          ..sort(
-            (a, b) => '${a['date']}${a['hour']}'.compareTo(
-              '${b['date']}${b['hour']}',
-            ),
-          );
+          ..sort((a, b) {
+            final date = (a['date'] as String).compareTo(b['date']);
+            if (date != 0) return date;
+            int minute(Json p) =>
+                (p['hour'] as int) * 60 + (p['minute'] as int);
+            return minute(a).compareTo(minute(b));
+          });
     final todayPlans = remaining.where((p) => p['date'] == today).toList();
     final next = remaining.isEmpty ? null : remaining.first;
     final selected = todayPlans.isNotEmpty ? todayPlans.first : next;
@@ -200,6 +208,13 @@ class HomeScreen extends ConsumerWidget {
             (a, b) => (a['date'] as String).compareTo(b['date'] as String),
           );
     final wins = achievements(data.sessions, appointments);
+    final records = TrainingStats(data, '', today).records;
+    final rest =
+        now.weekday == recoveryWeekday ||
+        data.find('daily_$today')?['recovery'] == true;
+    final finished = data.sessions.any(
+      (s) => s['localDate'] == today && s['status'] == 'completed',
+    );
     return PageList(
       title: 'تماريني',
       actions: [
@@ -216,10 +231,13 @@ class HomeScreen extends ConsumerWidget {
       ],
       children: [
         Text(
-          '${displayDate(today)} · ${data.profile['name']}',
+          '${weekdays[now.weekday]} · ${displayDate(today)}',
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        const EditorialBanner('training', height: 132),
+        Text(
+          'أهلًا، ${data.profile['name']}',
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
         if (data.settings['onboarded'] != true)
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -231,47 +249,100 @@ class HomeScreen extends ConsumerWidget {
             ),
             onTap: () => context.push('/setup'),
           ),
-        DayBanner(
-          day: data.current == null
-              ? day
-              : {
-                  ...day,
-                  'id': data.current!['dayId'],
-                  'name': data.current!['name'],
-                  'exercises': data.current!['exercises'],
-                },
-          eyebrow: data.current != null
-              ? 'حصتك محفوظة'
-              : todayPlans.isEmpty
-              ? 'موعدك القادم'
-              : 'تمرين اليوم',
-          subtitle: todayPlans.isEmpty && data.current == null
-              ? 'اليوم راحة'
-              : '${maps(data.current?['exercises'] ?? day['exercises']).length} تمارين',
-          action: AsyncButton(
-            label: data.current != null
-                ? 'متابعة'
+        if (rest && data.current == null)
+          Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'راحة واستشفاء',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                Text('$complete حصص مكتملة هذا الأسبوع'),
+                FilledButton(
+                  onPressed: () => context.push('/recovery'),
+                  child: const Text('عرض يوم الراحة'),
+                ),
+              ],
+            ),
+          )
+        else
+          DayBanner(
+            day: data.current == null
+                ? day
+                : {
+                    ...day,
+                    'id': data.current!['dayId'],
+                    'name': data.current!['name'],
+                    'exercises': data.current!['exercises'],
+                  },
+            eyebrow: data.current != null
+                ? 'حصتك محفوظة'
                 : todayPlans.isEmpty
-                ? 'استكشف'
-                : 'ابدأ الآن',
-            icon: Icons.play_arrow_rounded,
-            onPressed: () async {
-              if (data.current != null || todayPlans.isNotEmpty) {
-                await openSession(
-                  context,
-                  ref,
-                  data,
-                  day,
-                  scheduleId: todayPlans.isNotEmpty
-                      ? selected!['id'] as String
-                      : null,
-                );
-              } else {
-                context.push('/day/${day['id']}');
-              }
-            },
+                ? 'موعدك القادم'
+                : 'تمرين اليوم',
+            subtitle: todayPlans.isEmpty && data.current == null
+                ? (finished
+                      ? 'أكملت تدريب اليوم'
+                      : '${displayDate(next?['date'] ?? today)} · ${focusText(day)}')
+                : '${focusText(data.current ?? day)}\n${durationEstimate(data.current ?? day, data)}',
+            action: AsyncButton(
+              label: data.current != null
+                  ? 'متابعة التمرين'
+                  : todayPlans.isEmpty
+                  ? 'استكشف'
+                  : 'ابدأ تمرين اليوم',
+              icon: Icons.play_arrow_rounded,
+              onPressed: () async {
+                if (data.current != null || todayPlans.isNotEmpty) {
+                  await openSession(
+                    context,
+                    ref,
+                    data,
+                    day,
+                    scheduleId: todayPlans.isNotEmpty
+                        ? selected!['id'] as String
+                        : null,
+                  );
+                } else {
+                  context.push('/day/${day['id']}');
+                }
+              },
+            ),
           ),
-        ),
+        if (todayPlans.isNotEmpty && data.current == null)
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                icon: const Icon(Icons.event_repeat),
+                label: const Text('تقديم أو تأجيل'),
+                onPressed: () => guard(
+                  context,
+                  () => reschedule(context, ref, todayPlans.first),
+                ),
+              ),
+              TextButton(
+                onPressed: () => guard(context, () async {
+                  final repo = ref.read(repositoryProvider);
+                  if (await confirm(
+                    context,
+                    'راحة إضافية',
+                    'سيبقى الموعد في الأرشيف ويُستبعد من الالتزام.',
+                  )) {
+                    await repo.extraRest(todayPlans.first['id']);
+                  }
+                }),
+                child: const Text('راحة إضافية'),
+              ),
+            ],
+          ),
+        if (data.settings['ramp'] != true)
+          ListTile(
+            title: const Text('التدرج للمبتدئين'),
+            subtitle: const Text('ابدأ بمجموعة واحدة لكل تمرين'),
+            onTap: () => context.push('/ramp'),
+          ),
         DailySummary(data: data),
         TodayNutritionCard(data),
         ConsistencyCard(
@@ -314,6 +385,10 @@ class HomeScreen extends ConsumerWidget {
                   Metric('حصص جزئية', '$partial'),
                 ],
               ),
+              if (weekPlans.isNotEmpty)
+                Text(
+                  'الالتزام الأسبوعي · ${(100 * complete / weekPlans.length).round()}%',
+                ),
               const SizedBox(height: 20),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -438,6 +513,8 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
         const Section('وزن الجسم'),
+        if (data.profile['targetGrams'] != null)
+          Text('الهدف · ${kg(data.profile['targetGrams'])} كجم'),
         weights.isEmpty
             ? const Empty('ابدأ بأول قياس من «تقدمي».')
             : Panel(
@@ -455,6 +532,16 @@ class HomeScreen extends ConsumerWidget {
                   ],
                 ),
               ),
+        const DataStatus(),
+        if (records.isNotEmpty) ...[
+          const Section('آخر الأرقام الشخصية'),
+          for (final r in records.reversed.take(3))
+            ListTile(
+              title: Text(r['name']),
+              subtitle: Text('${r['value']} · ${r['date']}'),
+              onTap: () => context.push('/session/${r['sessionId']}'),
+            ),
+        ],
         const Section('الإنجازات'),
         if (wins.isEmpty)
           const Empty('تظهر الإنجازات مع تقدمك الفعلي.')
